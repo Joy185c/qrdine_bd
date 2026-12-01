@@ -89,7 +89,7 @@ export async function POST(req: NextRequest) {
     } else {
       const uploadDir = path.resolve(/*turbopackIgnore: true*/ process.cwd(), '.data', 'uploads', PLATFORM_ASSET_TENANT_ID);
       await fs.mkdir(uploadDir, { recursive: true });
-      await fs.writeFile(path.join(uploadDir, filename), buffer);
+      await fs.writeFile(path.join(/*turbopackIgnore: true*/ uploadDir, filename), buffer);
     }
 
     await withPlatformContext(async (db) => {
