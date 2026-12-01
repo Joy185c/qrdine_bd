@@ -104,6 +104,10 @@ Last Updated: 2026-12-01
   - Documented multi-instance rate limiting upgrade path and Super Admin TOTP 2FA enrollment (`/api/auth/2fa`) in `DEPLOYMENT.md`.
   - Verified `/api/auth/2fa` (`GET`), public QR menu, ordering, KDS, Restaurant Admin, and Super Admin endpoints/pages via live HTTP smoke tests (`200`).
 
+- [x] **External Setup & Credentials Audit (Pre-Staging):**
+  - Completed full codebase audit of `process.env.*`, Supabase/PostgreSQL, SSLCommerz (`adapter.ts`, `webhook/route.ts`), email (`mailer.ts`), storage (`upload/route.ts`, `logo/route.ts`), realtime (`realtime/bus.ts`), and rate limiting (`security.ts`).
+  - Created `EXTERNAL_SETUP_MASTER_CHECKLIST.md`, `ENVIRONMENT_VARIABLES_MASTER.md`, `PROVIDER_SETUP_GUIDE.md`, and `STAGING_VS_PRODUCTION_MATRIX.md`.
+
 ## Tests Passed / Failed
 - `npm run lint` — **0 errors**, **6 warnings** (down from 18 errors, 8 warnings).
 - `npx tsc --noEmit` — passed (0 errors).
