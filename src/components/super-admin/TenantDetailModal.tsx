@@ -217,13 +217,16 @@ export function TenantDetailModal({
   }, [restaurantId]);
 
   useEffect(() => {
-    if (restaurantId) {
-      setSubTab('overview');
-      setMsg('');
-      loadDetail();
-    } else {
-      setData(null);
-    }
+    const id = setTimeout(() => {
+      if (restaurantId) {
+        setSubTab('overview');
+        setMsg('');
+        void loadDetail();
+      } else {
+        setData(null);
+      }
+    }, 0);
+    return () => clearTimeout(id);
   }, [restaurantId, loadDetail]);
 
   async function runRestaurantAction(

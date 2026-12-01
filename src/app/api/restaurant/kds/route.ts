@@ -2,12 +2,20 @@ import { NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { requireTenantAuth } from '@/lib/auth/session';
 import { withTenantContext } from '@/lib/db';
-import { handleApiError } from '@/lib/api-helpers';
+import { DomainError, handleApiError } from '@/lib/api-helpers';
 import { transitionOrderStatus } from '@/lib/orders/engine';
+import { isPlatformModuleEnabled } from '@/lib/platform-config';
 
 export async function GET(req: NextRequest) {
   try {
     const ctx = await requireTenantAuth(['kds.operate']);
+    if (!(await isPlatformModuleEnabled('kds'))) {
+      throw new DomainError(
+        'Kitchen Display System (KDS) is temporarily disabled by platform administration.',
+        503,
+        'PLATFORM_MODULE_DISABLED'
+      );
+    }
     const station = req.nextUrl.searchParams.get('station') ?? '';
 
     const data = await withTenantContext(ctx.restaurantId, async (db) => {

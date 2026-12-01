@@ -253,7 +253,9 @@ export default function TrackOrderPage() {
 
   useEffect(() => {
     if (!token) return;
-    fetchOrder();
+    const initId = setTimeout(() => {
+      void fetchOrder();
+    }, 0);
 
     const es = new EventSource(`/api/realtime/order?token=${encodeURIComponent(token)}`);
     es.addEventListener('connected', () => setLiveConnected(true));
@@ -266,6 +268,7 @@ export default function TrackOrderPage() {
 
     const poll = setInterval(fetchOrder, 15000);
     return () => {
+      clearTimeout(initId);
       clearInterval(poll);
       es.close();
     };

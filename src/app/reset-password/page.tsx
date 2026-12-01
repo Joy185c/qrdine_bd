@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, Suspense } from 'react';
+import React, { useState, Suspense } from 'react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { QrCode, Lock, Eye, EyeOff, CheckCircle, AlertTriangle } from 'lucide-react';
@@ -15,11 +15,9 @@ function ResetPasswordForm() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    if (!token) setError('Invalid or missing reset token. Please request a new link.');
-  }, [token]);
+  const [error, setError] = useState(() =>
+    !token ? 'Invalid or missing reset token. Please request a new link.' : ''
+  );
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();

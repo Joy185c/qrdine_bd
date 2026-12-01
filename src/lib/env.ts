@@ -2,9 +2,11 @@ import crypto from 'crypto';
 
 function getOrWarnDevSecret(name: string, fallbackSeed: string): string {
   const val = process.env[name];
-  if (val && val.length >= 16) return val;
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error(`Missing required environment variable: ${name}`);
+  const isProd = process.env.NODE_ENV === 'production';
+  const looksPlaceholder = Boolean(val && (val.includes('replace-with') || val.includes('change-me')));
+  if (val && val.length >= (isProd ? 32 : 16) && !looksPlaceholder) return val;
+  if (isProd) {
+    throw new Error(`Missing or weak required production environment variable (32+ chars, non-placeholder): ${name}`);
   }
   return crypto.createHash('sha256').update(`qrdine-dev-${fallbackSeed}`).digest('hex');
 }

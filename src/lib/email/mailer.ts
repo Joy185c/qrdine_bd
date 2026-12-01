@@ -76,9 +76,56 @@ export async function sendTransactionalEmail(params: {
   restaurantId?: string | null;
   db?: DbExecutor;
 }): Promise<EmailSendResult> {
-  const { resendApiKey, smtpHost, smtpPort, smtpSecure, smtpUser, smtpPass, from } = env.email;
+  const { resendApiKey, smtpHost, smtpPort, smtpSecure, smtpUser, smtpPass } = env.email;
+  let effectiveFrom = env.email.from;
+  let effectiveReplyTo: string | undefined;
+  let preferredProvider: 'auto' | 'resend' | 'smtp' | 'disabled' = 'auto';
 
-  if (resendApiKey) {
+  try {
+    const cfg = await withPlatformContextNoBootstrap(async (db) => {
+      const { rows } = await db.query<{
+        email_enabled: boolean;
+        email_provider: 'auto' | 'resend' | 'smtp' | 'disabled';
+        email_sender_name: string;
+        email_sender_address: string;
+        email_reply_to: string | null;
+      }>(
+        `SELECT email_enabled, email_provider, email_sender_name, email_sender_address, email_reply_to
+         FROM platform_settings WHERE id = 'global' LIMIT 1`
+      );
+      return rows[0] ?? null;
+    });
+    if (cfg) {
+      if (!cfg.email_enabled || cfg.email_provider === 'disabled') {
+        await logEmailDelivery({
+          restaurantId: params.restaurantId,
+          recipientEmail: params.to,
+          templateCode: params.templateCode,
+          subject: params.subject,
+          provider: 'disabled',
+          status: 'skipped',
+          errorMessage: 'Email delivery is disabled in platform configuration',
+        }, params.db);
+        return { ok: false, provider: 'unconfigured', error: 'Email delivery is disabled in platform configuration' };
+      }
+      preferredProvider = cfg.email_provider;
+      if (cfg.email_sender_address) {
+        effectiveFrom = cfg.email_sender_name
+          ? `${cfg.email_sender_name} <${cfg.email_sender_address}>`
+          : cfg.email_sender_address;
+      }
+      if (cfg.email_reply_to) {
+        effectiveReplyTo = cfg.email_reply_to;
+      }
+    }
+  } catch {
+    // Fallback to env defaults if platform_settings is unavailable
+  }
+
+  const useResend = Boolean(resendApiKey) && (preferredProvider === 'auto' || preferredProvider === 'resend');
+  const useSmtp = Boolean(smtpHost) && (preferredProvider === 'auto' || preferredProvider === 'smtp');
+
+  if (useResend) {
     try {
       const resp = await fetch('https://api.resend.com/emails', {
         method: 'POST',
@@ -87,8 +134,9 @@ export async function sendTransactionalEmail(params: {
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({
-          from,
+          from: effectiveFrom,
           to: [params.to],
+          reply_to: effectiveReplyTo,
           subject: params.subject,
           html: params.html,
           text: params.text,
@@ -134,7 +182,7 @@ export async function sendTransactionalEmail(params: {
     }
   }
 
-  if (smtpHost) {
+  if (useSmtp) {
     try {
       const transporter = nodemailer.createTransport({
         host: smtpHost,
@@ -143,7 +191,8 @@ export async function sendTransactionalEmail(params: {
         auth: smtpUser ? { user: smtpUser, pass: smtpPass } : undefined,
       });
       const info = await transporter.sendMail({
-        from,
+        from: effectiveFrom,
+        replyTo: effectiveReplyTo,
         to: params.to,
         subject: params.subject,
         text: params.text,

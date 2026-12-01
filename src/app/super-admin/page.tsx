@@ -5,13 +5,16 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ShieldCheck, Building2, CheckCircle2, Ban, Plus, Loader2, LogOut,
-  FileText, CreditCard, RefreshCw, AlertCircle, Store, Activity, Search, Eye, LifeBuoy,
+  FileText, CreditCard, RefreshCw, AlertCircle, Store, Activity, Search, Eye, LifeBuoy, Settings, BarChart3,
 } from 'lucide-react';
 import { StatusBadge, orderStatusTone } from '@/components/ui/Badge';
 import { TenantDetailModal } from '@/components/super-admin/TenantDetailModal';
 import { PlansCouponsPanel, SubscriptionsInvoicesPanel } from '@/components/super-admin/PlansSubscriptionsTab';
 import { FinanceBillingPanel } from '@/components/super-admin/FinanceBillingTab';
 import { SupportCustomersPanel } from '@/components/super-admin/SupportCustomersTab';
+import { PlatformConfigPanel } from '@/components/super-admin/PlatformConfigTab';
+import { SecurityCenterPanel } from '@/components/super-admin/SecurityCenterTab';
+import { PlatformAnalyticsPanel } from '@/components/super-admin/PlatformAnalyticsTab';
 
 interface TenantRow {
   id: string;
@@ -44,18 +47,6 @@ interface PlatformMetrics {
   activeOrders: number;
   openComplaints: number;
   mrrEstimatePoisha: number;
-}
-
-interface PlanRow {
-  id: string;
-  code: string;
-  name: string;
-  monthly_price_poisha: number;
-  yearly_price_poisha: number;
-  max_tables: number;
-  max_staff: number;
-  max_menu_items: number;
-  monthly_order_limit: number;
 }
 
 interface AuditLogRow {
@@ -123,10 +114,9 @@ function fmt(poisha: number) {
 
 export default function SuperAdminPage() {
   const router = useRouter();
-  const [tab, setTab] = useState<'tenants' | 'plans' | 'subscriptions' | 'finance' | 'support' | 'audit' | 'monitoring'>('tenants');
+  const [tab, setTab] = useState<'tenants' | 'plans' | 'subscriptions' | 'finance' | 'analytics' | 'support' | 'config' | 'security' | 'audit' | 'monitoring'>('tenants');
   const [metrics, setMetrics] = useState<PlatformMetrics | null>(null);
   const [tenants, setTenants] = useState<TenantRow[]>([]);
-  const [plans, setPlans] = useState<PlanRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
   const [monitoring, setMonitoring] = useState<MonitoringData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -160,15 +150,10 @@ export default function SuperAdminPage() {
       setMetrics(ov.metrics);
       setTenants(ov.tenants || []);
 
-      const [plRes, auRes, monRes] = await Promise.all([
-        fetch('/api/super-admin/plans'),
+      const [auRes, monRes] = await Promise.all([
         fetch('/api/super-admin/audit'),
         fetch('/api/super-admin/monitoring'),
       ]);
-      if (plRes.ok) {
-        const pd = await plRes.json();
-        setPlans(pd.plans || []);
-      }
       if (auRes.ok) {
         const ad = await auRes.json();
         setAuditLogs(ad.logs || []);
@@ -186,7 +171,10 @@ export default function SuperAdminPage() {
   }, [router, tenantSearch, tenantStatusFilter]);
 
   useEffect(() => {
-    loadAll();
+    const id = setTimeout(() => {
+      void loadAll();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadAll]);
 
   async function tenantAction(
@@ -420,7 +408,10 @@ export default function SuperAdminPage() {
             { id: 'plans', label: 'Plans & Coupons', icon: CreditCard },
             { id: 'subscriptions', label: 'Subscriptions & Billing', icon: RefreshCw },
             { id: 'finance', label: 'Finance & Payments', icon: Store },
+            { id: 'analytics', label: 'Platform Analytics', icon: BarChart3 },
             { id: 'support', label: 'Customers & Support', icon: LifeBuoy },
+            { id: 'config', label: 'Platform Config', icon: Settings },
+            { id: 'security', label: 'Security & Audit Center', icon: ShieldCheck },
             { id: 'audit', label: 'Platform Audit Log', icon: FileText },
             { id: 'monitoring', label: 'System Monitoring', icon: Activity },
           ].map((t) => {
@@ -428,7 +419,7 @@ export default function SuperAdminPage() {
             return (
               <button
                 key={t.id}
-                onClick={() => setTab(t.id as 'tenants' | 'plans' | 'subscriptions' | 'finance' | 'support' | 'audit' | 'monitoring')}
+                onClick={() => setTab(t.id as 'tenants' | 'plans' | 'subscriptions' | 'finance' | 'analytics' | 'support' | 'config' | 'security' | 'audit' | 'monitoring')}
                 className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-xs font-semibold transition ${
                   tab === t.id ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-600 hover:bg-zinc-100'
                 }`}
@@ -610,6 +601,10 @@ export default function SuperAdminPage() {
             </div>
           </div>
         )}
+
+        {tab === 'config' && <PlatformConfigPanel />}
+        {tab === 'security' && <SecurityCenterPanel />}
+        {tab === 'analytics' && <PlatformAnalyticsPanel onSelectTenant={(id) => setSelectedTenantId(id)} />}
 
         {/* Monitoring Tab */}
         {tab === 'monitoring' && monitoring && (

@@ -228,7 +228,10 @@ export function FinanceBillingPanel({
   }, [days, txStatus, txMethod, txSearch, invStatus, invSearch, restaurants, newInvRestId]);
 
   useEffect(() => {
-    loadAll();
+    const id = setTimeout(() => {
+      void loadAll();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadAll]);
 
   async function openTxDetail(paymentId: string) {

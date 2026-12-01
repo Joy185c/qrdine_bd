@@ -253,7 +253,10 @@ export function MenuManagerPanel() {
   }, [itemCatId]);
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   async function suggestImages(kw: string) {

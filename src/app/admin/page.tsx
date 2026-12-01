@@ -100,7 +100,10 @@ export default function RestaurantAdminPage() {
   }, [router]);
 
   useEffect(() => {
-    loadOverview();
+    const id = setTimeout(() => {
+      void loadOverview();
+    }, 0);
+    return () => clearTimeout(id);
   }, [loadOverview]);
 
   async function setOperationalStatus(operationalStatus: 'open' | 'busy' | 'paused') {

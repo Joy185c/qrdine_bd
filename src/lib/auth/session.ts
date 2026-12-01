@@ -237,6 +237,23 @@ export async function requireAuth(): Promise<AuthContext> {
 export async function requireSuperAdmin(): Promise<AuthContext> {
   const ctx = await requireAuth();
   if (!ctx.isSuperAdmin) {
+    try {
+      const { recordSecurityEvent } = await import('@/lib/security-center');
+      const hdrs = await headers();
+      const ip = hdrs.get('x-forwarded-for')?.split(',')[0]?.trim() ?? hdrs.get('x-real-ip') ?? 'unknown';
+      await recordSecurityEvent({
+        category: 'api_protection',
+        eventType: 'api.unauthorized_privileged_access',
+        severity: 'high',
+        actorUserId: ctx.userId,
+        restaurantId: ctx.activeRestaurantId,
+        ipAddress: ip,
+        source: 'requireSuperAdmin',
+        summary: `Non-Super Admin user ${ctx.email ?? ctx.userId} attempted privileged access`,
+      });
+    } catch {
+      // Never mask the 403 AuthError
+    }
     throw new AuthError('Super Admin permission required', 403);
   }
   return ctx;

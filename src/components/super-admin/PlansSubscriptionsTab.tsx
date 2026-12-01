@@ -85,7 +85,10 @@ export function PlansCouponsPanel({ onUpdated }: { onUpdated?: () => void }) {
   }, []);
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   function startEdit(p: PlanFull) {
@@ -532,7 +535,10 @@ export function SubscriptionsInvoicesPanel() {
   }, [statusFilter]);
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   async function subAction(

@@ -67,7 +67,10 @@ export function TablesQrPanel() {
   }, []);
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   async function createTable(e: React.FormEvent) {
@@ -385,7 +388,10 @@ export function PaymentsClosingPanel() {
   }, []);
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   async function verifyCash(orderId: string, amountPoisha: number) {

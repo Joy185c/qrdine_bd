@@ -5,6 +5,7 @@ import { createSession, verifyPassword, verifyTotpCode } from '@/lib/auth/sessio
 import { handleApiError, DomainError } from '@/lib/api-helpers';
 import { logAuditStandalone } from '@/lib/audit';
 import { checkRateLimit, getClientIp } from '@/lib/security';
+import { recordSecurityEvent } from '@/lib/security-center';
 
 const LoginSchema = z.object({
   email: z.string().email(),
@@ -63,6 +64,18 @@ export async function POST(req: NextRequest) {
         `UPDATE users SET failed_login_attempts = $1, locked_until = $2 WHERE id = $3`,
         [nextAttempts, lockUntil, user.id]
       );
+      await recordSecurityEvent({
+        category: 'authentication',
+        eventType: lockUntil ? 'auth.account_locked' : 'auth.login_failed',
+        severity: lockUntil ? 'high' : 'medium',
+        actorUserId: user.id,
+        ipAddress: ip,
+        source: '/api/auth/login',
+        summary: lockUntil
+          ? `Account ${user.email} locked after ${nextAttempts} failed login attempts`
+          : `Failed password attempt #${nextAttempts} for ${user.email}`,
+        metadata: { attempts: nextAttempts, locked: Boolean(lockUntil) },
+      }).catch(() => {});
       throw new DomainError('Invalid email or password', 401, 'INVALID_CREDENTIALS');
     }
 
@@ -76,6 +89,15 @@ export async function POST(req: NextRequest) {
       }
       checkRateLimit(`login:2fa:${user.id}`, 6, 300_000, 'Too many 2FA attempts. Wait 5 minutes.');
       if (!user.totp_secret || !verifyTotpCode(user.totp_secret, body.totpCode)) {
+        await recordSecurityEvent({
+          category: 'authentication',
+          eventType: 'auth.2fa_failed',
+          severity: 'medium',
+          actorUserId: user.id,
+          ipAddress: ip,
+          source: '/api/auth/login',
+          summary: `Failed 2FA verification for ${user.email}`,
+        }).catch(() => {});
         throw new DomainError('Invalid 2FA verification code', 401, 'INVALID_2FA');
       }
       twoFaVerified = true;
@@ -112,6 +134,19 @@ export async function POST(req: NextRequest) {
       entityId: user.id,
     });
 
+    if (user.is_super_admin) {
+      await recordSecurityEvent({
+        category: 'privileged_access',
+        eventType: 'auth.privileged_login',
+        severity: 'low',
+        actorUserId: user.id,
+        ipAddress: ip,
+        source: '/api/auth/login',
+        summary: `Super Admin login: ${user.email}`,
+        metadata: { twoFaVerified },
+      }).catch(() => {});
+    }
+
     return NextResponse.json({
       ok: true,
       user: {
@@ -123,6 +158,16 @@ export async function POST(req: NextRequest) {
       },
     });
   } catch (err) {
+    if (err instanceof DomainError && err.code === 'RATE_LIMITED') {
+      await recordSecurityEvent({
+        category: 'api_protection',
+        eventType: 'api.rate_limited',
+        severity: 'medium',
+        ipAddress: getClientIp(req),
+        source: '/api/auth/login',
+        summary: `Login rate limit triggered from IP ${getClientIp(req)}`,
+      }).catch(() => {});
+    }
     return handleApiError(err);
   }
 }

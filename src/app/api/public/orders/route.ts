@@ -5,10 +5,11 @@ import { getAuthContext, GUEST_COOKIE_NAME } from '@/lib/auth/session';
 import { withPublicContext, withTenantContext } from '@/lib/db';
 import { hmacSha256 } from '@/lib/utils';
 import { env } from '@/lib/env';
-import { handleApiError } from '@/lib/api-helpers';
+import { DomainError, handleApiError } from '@/lib/api-helpers';
 import { placeOrderInTenant } from '@/lib/orders/engine';
 import { initiateSslcommerzSession } from '@/lib/payments/adapter';
 import { checkRateLimit, getClientIp } from '@/lib/security';
+import { getPublicMaintenanceState, isPlatformModuleEnabled } from '@/lib/platform-config';
 
 const PublicOrderBodySchema = z.object({
   restaurantId: z.string().uuid(),
@@ -38,7 +39,30 @@ export async function POST(req: NextRequest) {
     const ip = getClientIp(req);
     checkRateLimit(`order:ip:${ip}`, 20, 60_000, 'Too many order requests. Please slow down.');
 
+    const maint = await getPublicMaintenanceState();
+    if (maint.maintenance_mode || maint.read_only_mode) {
+      throw new DomainError(
+        maint.maintenance_message || 'Platform is currently under maintenance. Ordering is temporarily paused.',
+        503,
+        'MAINTENANCE_MODE'
+      );
+    }
+    if (!(await isPlatformModuleEnabled('customer_qr_ordering'))) {
+      throw new DomainError(
+        'Customer QR ordering is temporarily disabled by platform administration.',
+        503,
+        'PLATFORM_MODULE_DISABLED'
+      );
+    }
+
     const body = PublicOrderBodySchema.parse(await req.json());
+    if (body.paymentMethod === 'online' && !(await isPlatformModuleEnabled('payment_integrations'))) {
+      throw new DomainError(
+        'Online payments are temporarily disabled by platform administration.',
+        503,
+        'PAYMENT_INTEGRATION_DISABLED'
+      );
+    }
     const authCtx = await getAuthContext();
 
     // Resolve guest session safely from HttpOnly cookie if present

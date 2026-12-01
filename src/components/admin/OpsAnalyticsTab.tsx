@@ -31,11 +31,14 @@ export function AnalyticsPanel() {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    setLoading(true);
-    fetch(`/api/restaurant/analytics?days=${days}`)
-      .then((r) => (r.ok ? r.json() : null))
-      .then((d) => setData(d))
-      .finally(() => setLoading(false));
+    const id = setTimeout(() => {
+      setLoading(true);
+      fetch(`/api/restaurant/analytics?days=${days}`)
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => setData(d))
+        .finally(() => setLoading(false));
+    }, 0);
+    return () => clearTimeout(id);
   }, [days]);
 
   if (loading) return <Loader2 className="h-6 w-6 animate-spin text-[#C2410C]" />;
@@ -164,7 +167,10 @@ export function MarketingInventoryPanel() {
   }, []);
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   async function addCoupon(e: React.FormEvent) {
@@ -482,7 +488,10 @@ export function StaffFeedbackPlanPanel() {
   }
 
   useEffect(() => {
-    load();
+    const id = setTimeout(() => {
+      void load();
+    }, 0);
+    return () => clearTimeout(id);
   }, [load]);
 
   async function resolveComplaint(complaintId: string) {

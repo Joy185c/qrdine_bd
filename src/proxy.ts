@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
+import { getPublicMaintenanceState } from '@/lib/platform-config';
 
 const CSRF_EXEMPT_PREFIXES = [
   '/api/payments/sslcommerz/webhook',
@@ -8,7 +9,18 @@ const CSRF_EXEMPT_PREFIXES = [
 
 const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
-export function proxy(request: NextRequest) {
+const CUSTOMER_PAGE_PREFIXES = ['/r/', '/q/', '/track/', '/customer'];
+const CUSTOMER_API_PREFIXES = ['/api/public/'];
+
+function isCustomerPage(pathname: string): boolean {
+  return CUSTOMER_PAGE_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
+}
+
+function isCustomerApi(pathname: string): boolean {
+  return CUSTOMER_API_PREFIXES.some((p) => pathname.startsWith(p));
+}
+
+export async function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
   // Same-origin CSRF defense for browser state-changing API requests
@@ -37,6 +49,26 @@ export function proxy(request: NextRequest) {
           { status: 403 }
         );
       }
+    }
+  }
+
+  // Server-side maintenance mode enforcement for customer-facing routes only
+  // Essential routes (/super-admin, /login, /maintenance, /api/auth/*, /api/super-admin/*, /api/health, /api/payments/sslcommerz/*) remain accessible
+  if (isCustomerPage(pathname) || isCustomerApi(pathname)) {
+    const maint = await getPublicMaintenanceState();
+    if (maint.maintenance_mode) {
+      if (isCustomerApi(pathname)) {
+        return NextResponse.json(
+          {
+            error: maint.maintenance_message || 'Platform is currently under maintenance.',
+            code: 'MAINTENANCE_MODE',
+            scheduledEnd: maint.maintenance_scheduled_end,
+          },
+          { status: 503 }
+        );
+      }
+      const maintUrl = new URL('/maintenance', request.url);
+      return NextResponse.redirect(maintUrl);
     }
   }
 

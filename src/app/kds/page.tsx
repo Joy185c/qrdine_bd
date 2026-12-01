@@ -87,17 +87,25 @@ export default function KdsPage() {
     }
   }, [selectedStation, router]);
 
+  const [nowMs, setNowMs] = useState<number>(() => Date.now());
+
   useEffect(() => {
-    fetchQueue();
+    const initId = setTimeout(() => {
+      void fetchQueue();
+    }, 0);
     const es = new EventSource('/api/realtime/kds');
     es.addEventListener('connected', () => setConnected(true));
     es.addEventListener('kds_event', () => {
-      fetchQueue();
+      void fetchQueue();
     });
     es.onerror = () => setConnected(false);
 
-    const interval = setInterval(fetchQueue, 10000);
+    const interval = setInterval(() => {
+      void fetchQueue();
+      setNowMs(Date.now());
+    }, 10000);
     return () => {
+      clearTimeout(initId);
       clearInterval(interval);
       es.close();
     };
@@ -289,7 +297,7 @@ export default function KdsPage() {
         ) : (
           <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
             {orders.map((ord) => {
-              const ageMin = Math.max(0, Math.floor((Date.now() - new Date(ord.created_at).getTime()) / 60000));
+              const ageMin = Math.max(0, Math.floor((nowMs - new Date(ord.created_at).getTime()) / 60000));
               const isHighPriority = ord.priority > 0 || ord.has_active_ping;
 
               return (

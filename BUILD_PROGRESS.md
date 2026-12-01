@@ -79,13 +79,38 @@ Last Updated: 2026-12-01
   - **Support Tickets, Customer Communication & Analytics (`/api/super-admin/support/tickets`, `/api/super-admin/support/tickets/[id]`):** Central support inbox with status (`open`, `pending`, `in_progress`, `resolved`, `closed`), priority, category, assignment, strict separation between customer-visible replies and `is_internal_note`, truthful `email_delivery_status` via `sendSupportTicketReplyEmail`, and real DB support analytics.
   - **Complaints, Feedback & Platform Announcements (`/api/super-admin/support/complaints`, `/api/super-admin/support/announcements`, `/api/restaurant/announcements`):** Cross-tenant complaints/feedback oversight with escalation to `support_tickets` (`complaints.linked_ticket_id`), global or targeted restaurant announcements, and Restaurant Admin acknowledgment banner (`announcement_reads`).
 
+- [x] **Phase 7 — Platform Configuration & Control (`0012_phase7_platform_config.sql`, `/api/super-admin/config/*`, `PlatformConfigTab.tsx`):**
+  - **General Settings, Logo & Defaults/Limits (`/api/super-admin/config/settings`, `/api/super-admin/config/logo`):** Validated platform identity, localization, upload logo (Supabase Storage or local `.data/uploads/00000000-0000-0000-0000-000000000000/`), reset-to-defaults, and numeric boundary defaults that never override active subscription entitlements.
+  - **Feature Controls (`/api/super-admin/config/features`):** 12 platform module flags with critical-module protection, dependency conflict enforcement, and runtime checks in `/api/public/orders` and `/api/restaurant/kds`.
+  - **Integrations & Notifications (`/api/super-admin/config/integrations`, `/api/super-admin/config/notifications/test`):** Masked environment-managed credentials for SSLCommerz, Email (`Resend`/`SMTP`), Database, Storage, and SMS; real connection checks; `mailer.ts` integration; and truthful test-email gating.
+  - **Maintenance Mode & Config History (`/api/super-admin/config/maintenance`, `/api/super-admin/config/history`, `src/proxy.ts`, `/maintenance`):** Server-side proxy enforcement blocking customer routes (`/r/*`, `/q/*`, `/track/*`, `/customer/*`, `/api/public/*`) while preserving Super Admin, auth, health, and webhooks; confirmation guard; and redacted `audit_logs` history.
+
+- [x] **Phase 8 — Security & Audit Center (`0013_phase8_security_center.sql`, `/api/super-admin/security/*`, `SecurityCenterTab.tsx`):**
+  - **Security Event System & Deterministic Detection (`src/lib/security-center.ts`):** `security_events`, `security_alerts`, and `security_alert_history` with `FORCE ROW LEVEL SECURITY` (Super Admin only), secret redaction (`redactSecurityMetadata`), cooldown/deduplication rules for repeated auth failures, account lockouts, rate-limit bursts, unauthorized privileged access, and maintenance activations.
+  - **Auth & Privileged Wiring (`src/app/api/auth/login/route.ts`, `src/lib/auth/session.ts`):** Server-side emission of `auth.login_failed`, `auth.account_locked`, `auth.2fa_failed`, `auth.privileged_login`, `api.rate_limited`, and `api.unauthorized_privileged_access`.
+  - **Security & Audit Center UI (`SecurityCenterTab.tsx`):** 9 sub-sections (Security Overview, Security Events, Alerts & Incidents with status workflow & history, Auth Security, Privileged Access & Support Grants, Tenant Oversight, Audit Investigation with JSON export, read-only Config Review, and System Health reporting `External Monitoring Not Configured`).
+
+- [x] **Phase 9 — Platform Analytics & Intelligence (`/api/super-admin/analytics/*`, `src/lib/platform-analytics.ts`, `PlatformAnalyticsTab.tsx`):**
+  - **Aggregation & Date Engine (`src/lib/platform-analytics.ts`):** Asia/Dhaka (`+06:00`) date presets (`today`, `7d`, `30d`, `90d`, `this_month`, `prev_month`, `this_year`, `custom`), comparable previous-period deltas, integer `poisha` math, strict separation of Restaurant Customer GMV from QRDine Subscription Revenue/MRR/ARR, zero-PII customer/complaint aggregations, and formula-injection-safe CSV export (`escapeCsvCell`).
+  - **Super Admin Analytics APIs (`/api/super-admin/analytics/*`):** `overview`, `growth`, `revenue`, `orders`, `customers`, `restaurants` (sortable/paginated), `operations`, and `export` (all enforcing `requireSuperAdmin()`).
+  - **Platform Analytics UI (`PlatformAnalyticsTab.tsx`):** 8 sub-sections (Executive Overview, Growth & Tenants, Revenue & Subscriptions, Orders & Operations, Customer & Engagement, Restaurant Performance with Tenant Detail link, Operational Health, and Reports & Export) using Recharts.
+
+- [x] **Phase 10 — Final Hardening, Security Audit & Release Preparation:**
+  - Completed cross-phase audit across Phases 1–9, `SECURITY DEFINER` function review (`0005`, `0008`, `0012`), `.env.example` audit, `npm run verify:prod` readiness check, full DB integrity check (`91` public tables, `0` without RLS, `13` migrations), `62/62` tests passing across 11 suites, `84/84` production build routes, and cross-phase HTTP smoke tests (`200` across public, Super Admin, and Restaurant Admin endpoints/pages).
+
+- [x] **Final Pre-Staging Cleanup:**
+  - Fixed all **18** pre-existing ESLint errors (`react-hooks/set-state-in-effect` and `react-hooks/purity`) and **2** unused-variable warnings across 13 files without suppressing any rules. Full-repository `npm run lint` now exits `0` with **0 errors** (6 intentional `@next/next/no-img-element` warnings remain on dynamic QR/uploaded images).
+  - Hardened `src/lib/env.ts` `getOrWarnDevSecret()` to require `32+` non-placeholder characters in `NODE_ENV=production`.
+  - Documented multi-instance rate limiting upgrade path and Super Admin TOTP 2FA enrollment (`/api/auth/2fa`) in `DEPLOYMENT.md`.
+  - Verified `/api/auth/2fa` (`GET`), public QR menu, ordering, KDS, Restaurant Admin, and Super Admin endpoints/pages via live HTTP smoke tests (`200`).
+
 ## Tests Passed / Failed
+- `npm run lint` — **0 errors**, **6 warnings** (down from 18 errors, 8 warnings).
 - `npx tsc --noEmit` — passed (0 errors).
-- `npm test` (`vitest run`) — **49/49** passed across 8 suites (`security.test.ts`: 18, `rls-and-orders.test.ts`: 7, `payments.test.ts`: 4, `e2e-pilot-flows.test.ts`: 6, `tenant-management.test.ts`: 3, `subscriptions-plans.test.ts`: 3, `finance-billing.test.ts`: 3, `support-comms.test.ts`: 5).
-- `npm run db:build-sql` & `npm run db:verify-sql` — passed (85 tables, 0 tables without RLS, 11 migrations, fresh + idempotent re-run).
-- `npx eslint` on all Phase 6 files — passed (0 errors, 0 warnings).
-- `npm run build` — passed (61/61 static/dynamic pages & API routes).
-- Live HTTP verification (`http://localhost:3000`): `/api/health` (`0011_phase6_support_and_comms.sql`), Super Admin `/api/super-admin/support/*` flows, Restaurant `/api/restaurant/announcements`, `403` Super Admin authorization block for owner accounts, and `/super-admin` & `/admin` HTTP `200`.
+- `npm test` (`vitest run`) — **62/62** passed across 11 suites.
+- `npm run db:verify-sql` — passed (91 tables, 0 tables without RLS, 13 migrations, fresh + idempotent re-run).
+- `npm run build` — passed (84/84 static/dynamic pages & API routes).
+- Live HTTP smoke verification (`http://localhost:3000`): `/api/health`, `/api/auth/2fa`, `/api/public/restaurants/demo-bistro/menu`, `/api/super-admin/*`, `/api/restaurant/*`, `/r/demo-bistro`, `/super-admin`, `/admin`, and `/kds` all returned HTTP `200`.
 
 ## Next Task
-- Configure production PostgreSQL (`DATABASE_URL`), strong 32+ char secrets, and live SSLCommerz credentials per `DEPLOYMENT.md` before deploying.
+- Owner post-Phase-10 setup: provision production PostgreSQL/Supabase (`DATABASE_URL`), generate 32+ char secrets, configure domain/HTTPS (`NEXT_PUBLIC_APP_URL`), Resend/SMTP, SMS, live SSLCommerz credentials & IPN webhook, and external monitoring/backups per `DEPLOYMENT.md`.

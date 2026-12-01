@@ -94,6 +94,17 @@ npm run start
 5. Set `SUPER_ADMIN_EMAIL` and `SUPER_ADMIN_PASSWORD` (12+ chars). On the first boot the app seeds plans, roles,
    permissions and creates this single super admin. No demo accounts are created in production.
 6. `npm run verify:prod` → `npm run build` → `npm run start`, then open `/api/health`
-   (`dbEngine: "postgres"`, `migrationVersion: "0008_supabase_hardening.sql"`).
+   (`dbEngine: "postgres"`, `migrationVersion: "0013_phase8_security_center.sql"`).
 
 > After adding any new table later, re-run migration `0008` (it is idempotent) so RLS + API-role lockdown covers it.
+
+---
+
+## 7. Rate Limiting & Super Admin 2FA
+
+- **In-Memory Rate Limiter (`src/lib/security.ts`):** Uses a process-local `Map` (`__qrdineRateBuckets`) suitable for single-instance staging/production deployments. For horizontally scaled multi-instance deployments, replace `checkRateLimit` with a shared Redis/Upstash sliding-window store or enforce rate limits at the edge/WAF layer (Cloudflare / Nginx / Vercel Firewall).
+- **Super Admin TOTP 2FA (`/api/auth/2fa`):**
+  1. Sign in as Super Admin (`POST /api/auth/login`).
+  2. Call `GET /api/auth/2fa` to generate a TOTP secret (`otpauthUri` + recovery codes).
+  3. Enroll in an authenticator app and confirm via `POST /api/auth/2fa` (`{ action: "enable", secretBase32, code, recoveryCodes }`).
+  4. Subsequent logins require `totpCode` before `requireAuth()` / `requireSuperAdmin()` grants access.

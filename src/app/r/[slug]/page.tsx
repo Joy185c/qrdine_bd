@@ -299,11 +299,12 @@ function CheckoutModal({
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'online' | 'pay_after_meal'>(defaultMethod);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const idempotencyRef = useRef(
+  const [idempotencyKey] = useState(() =>
     typeof crypto !== 'undefined' && crypto.randomUUID
       ? crypto.randomUUID()
       : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`
   );
+  const idempotencyRef = useRef(idempotencyKey);
 
   const subtotal = calcCartSubtotal(cart);
 
@@ -533,12 +534,14 @@ export default function RestaurantMenuPage() {
 
   useEffect(() => {
     if (!slug) return;
-    try {
-      const saved = JSON.parse(localStorage.getItem(`qrdine_tokens_${slug}`) || '[]');
-      if (Array.isArray(saved)) setRecentTokens(saved);
-    } catch {
-      // ignore
-    }
+    const tokenTimer = setTimeout(() => {
+      try {
+        const saved = JSON.parse(localStorage.getItem(`qrdine_tokens_${slug}`) || '[]');
+        if (Array.isArray(saved)) setRecentTokens(saved);
+      } catch {
+        // ignore
+      }
+    }, 0);
 
     fetch(`/api/public/restaurants/${encodeURIComponent(slug)}/menu`)
       .then(async (r) => {
@@ -556,6 +559,8 @@ export default function RestaurantMenuPage() {
       })
       .catch(() => setError('Failed to load restaurant menu'))
       .finally(() => setLoading(false));
+
+    return () => clearTimeout(tokenTimer);
   }, [slug]);
 
   const addToCart = useCallback((item: MenuItem, variant?: Variant, addons: Addon[] = [], note?: string) => {

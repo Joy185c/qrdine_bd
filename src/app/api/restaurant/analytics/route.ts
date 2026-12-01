@@ -1,5 +1,4 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { requireTenantAuth } from '@/lib/auth/session';
 import { withTenantContext } from '@/lib/db';
 import { handleApiError } from '@/lib/api-helpers';
