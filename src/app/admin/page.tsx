@@ -275,7 +275,7 @@ export default function RestaurantAdminPage() {
       <main className="mx-auto max-w-7xl px-4 py-6 sm:px-6">
         {announcements.length > 0 && (
           <div className="mb-5 space-y-2">
-            {announcements.map((a) => (
+            {announcements.slice(0, 2).map((a) => (
               <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs">
                 <div>
                   <span className="font-bold text-amber-950">{a.title}:</span>{' '}

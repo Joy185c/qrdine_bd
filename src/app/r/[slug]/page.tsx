@@ -6,7 +6,7 @@ import { useParams, useSearchParams, useRouter } from 'next/navigation';
 import {
   ShoppingCart, X, Plus, Minus, Loader2, AlertCircle, Bell, Receipt,
   UtensilsCrossed, Clock, Flame, Check, ArrowRight, Droplets, Tag,
-  History, ShieldCheck,
+  History, ShieldCheck, Search, MapPin, Phone, Leaf,
 } from 'lucide-react';
 import { StatusBadge, orderStatusTone } from '@/components/ui/Badge';
 
@@ -78,6 +78,8 @@ interface RestaurantInfo {
   pause_reason: string | null;
   busy_extra_prep_minutes: number;
   orderingEnabled: boolean;
+  logo_url?: string | null;
+  banner_url?: string | null;
 }
 
 interface ActiveCoupon {
@@ -530,6 +532,8 @@ export default function RestaurantMenuPage() {
   const [checkoutOpen, setCheckoutOpen] = useState(false);
   const [serviceFeedback, setServiceFeedback] = useState('');
   const [recentTokens, setRecentTokens] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState('');
+  const [dietFilter, setDietFilter] = useState<'all' | 'veg' | 'spicy'>('all');
   const catRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => {
@@ -643,25 +647,48 @@ export default function RestaurantMenuPage() {
 
   const totalQty = cart.reduce((s, ci) => s + ci.quantity, 0);
   const orderingEnabled = restaurant.orderingEnabled;
+  const accentHex = settings?.accent_color || '#C2410C';
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredItems = items.filter((item) => {
+    if (normalizedQuery) {
+      const hay = `${item.name} ${item.description ?? ''} ${(item.tags ?? []).join(' ')}`.toLowerCase();
+      if (!hay.includes(normalizedQuery)) return false;
+    }
+    if (dietFilter === 'veg') {
+      const labels = (item.dietary_labels ?? []).map((l) => l.toLowerCase());
+      if (!labels.some((l) => l.includes('veg') || l.includes('plant'))) return false;
+    }
+    if (dietFilter === 'spicy' && item.spicy_level <= 0) {
+      return false;
+    }
+    return true;
+  });
 
   return (
     <div className="min-h-screen bg-[#FAF8F5] pb-32 text-zinc-900">
-      <header className="border-b border-zinc-200 bg-white">
-        <div className="mx-auto max-w-4xl px-4 py-4 sm:px-6">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-xl font-bold tracking-tight text-zinc-900 sm:text-2xl">{restaurant.name}</h1>
-                <StatusBadge tone={orderStatusTone(restaurant.operational_status)}>
-                  {restaurant.operational_status}
-                </StatusBadge>
-              </div>
-              <p className="mt-0.5 text-sm text-zinc-500">
-                {[restaurant.address, restaurant.city].filter(Boolean).join(', ') || 'Bangladesh'}
-              </p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
+      {/* Shop Banner Hero */}
+      <header className="relative overflow-hidden border-b border-stone-200 bg-[#1C1917] text-white">
+        {restaurant.banner_url && (
+          <img
+            src={restaurant.banner_url}
+            alt={`${restaurant.name} banner`}
+            className="absolute inset-0 h-full w-full object-cover"
+          />
+        )}
+        <div
+          className={`relative ${
+            restaurant.banner_url
+              ? 'bg-gradient-to-t from-stone-950/90 via-stone-950/55 to-stone-950/30'
+              : 'bg-[#1C1917]'
+          }`}
+        >
+          <div className="mx-auto flex min-h-[210px] max-w-5xl flex-col justify-between px-4 py-5 sm:min-h-[250px] sm:px-6 sm:py-6">
+            {/* Top Utility & Table Service Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 {tableNumber && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full border border-orange-200 bg-orange-50 px-3 py-1 text-xs font-semibold text-orange-900">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-amber-400/30 bg-amber-500/20 px-3 py-1 text-xs font-semibold text-amber-100 backdrop-blur-sm">
                     <UtensilsCrossed className="h-3.5 w-3.5" />
                     Table {tableNumber}
                   </span>
@@ -669,169 +696,338 @@ export default function RestaurantMenuPage() {
                 {recentTokens.length > 0 && (
                   <Link
                     href={`/track/${encodeURIComponent(recentTokens[0])}`}
-                    className="inline-flex items-center gap-1.5 rounded-full border border-zinc-200 bg-zinc-50 px-3 py-1 text-xs font-medium text-zinc-700 hover:bg-zinc-100"
+                    className="inline-flex items-center gap-1.5 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-medium text-white backdrop-blur-sm transition hover:bg-white/20"
                   >
                     <History className="h-3.5 w-3.5" />
                     Track Latest Order
                   </Link>
                 )}
               </div>
+
+              {tableId && (
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    onClick={() => sendServiceRequest('call_waiter')}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm transition hover:bg-white/20"
+                  >
+                    <Bell className="h-3.5 w-3.5 text-amber-300" />
+                    Call Waiter
+                  </button>
+                  <button
+                    onClick={() => sendServiceRequest('water')}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm transition hover:bg-white/20"
+                  >
+                    <Droplets className="h-3.5 w-3.5 text-sky-300" />
+                    Water
+                  </button>
+                  <button
+                    onClick={() => sendServiceRequest('bill')}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-sm transition hover:bg-white/20"
+                  >
+                    <Receipt className="h-3.5 w-3.5 text-stone-200" />
+                    Bill
+                  </button>
+                </div>
+              )}
             </div>
 
-            {tableId && (
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => sendServiceRequest('call_waiter')}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-                >
-                  <Bell className="h-3.5 w-3.5 text-[#C2410C]" />
-                  Call Waiter
-                </button>
-                <button
-                  onClick={() => sendServiceRequest('water')}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-                >
-                  <Droplets className="h-3.5 w-3.5 text-sky-600" />
-                  Water
-                </button>
-                <button
-                  onClick={() => sendServiceRequest('bill')}
-                  className="inline-flex min-h-[40px] items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-2 text-xs font-medium text-zinc-700 hover:bg-zinc-50"
-                >
-                  <Receipt className="h-3.5 w-3.5 text-zinc-700" />
-                  Bill
-                </button>
+            {/* Bottom Shop Identity */}
+            <div className="mt-6 flex flex-wrap items-end justify-between gap-4">
+              <div className="flex items-center gap-4">
+                {restaurant.logo_url ? (
+                  <img
+                    src={restaurant.logo_url}
+                    alt={`${restaurant.name} logo`}
+                    className="h-16 w-16 shrink-0 rounded-2xl border border-white/20 bg-white object-cover shadow-sm sm:h-20 sm:w-20"
+                  />
+                ) : (
+                  <div className="flex h-16 w-16 shrink-0 items-center justify-center rounded-2xl border border-white/15 bg-white/10 text-xl font-bold tracking-tight text-white backdrop-blur-sm sm:h-20 sm:w-20">
+                    {restaurant.name.slice(0, 2).toUpperCase()}
+                  </div>
+                )}
+
+                <div>
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <h1 className="text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                      {restaurant.name}
+                    </h1>
+                    <StatusBadge tone={orderStatusTone(restaurant.operational_status)}>
+                      {restaurant.operational_status}
+                    </StatusBadge>
+                  </div>
+
+                  <div className="mt-1.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-stone-200/90">
+                    <span className="inline-flex items-center gap-1">
+                      <MapPin className="h-3.5 w-3.5 text-stone-300" />
+                      {[restaurant.address, restaurant.city].filter(Boolean).join(', ') || 'Bangladesh'}
+                    </span>
+                    {restaurant.phone && (
+                      <span className="inline-flex items-center gap-1 font-mono">
+                        <Phone className="h-3.5 w-3.5 text-stone-300" />
+                        {restaurant.phone}
+                      </span>
+                    )}
+                    {settings?.default_prep_minutes && (
+                      <span className="inline-flex items-center gap-1">
+                        <Clock className="h-3.5 w-3.5 text-stone-300" />
+                        ~{settings.default_prep_minutes}m prep
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
-            )}
+            </div>
           </div>
-
-          {serviceFeedback && (
-            <div className="mt-3 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs font-medium text-emerald-800">
-              {serviceFeedback} — Staff will be with you shortly.
-            </div>
-          )}
-
-          {restaurant.operational_status === 'busy' && (
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900">
-              <Clock className="h-4 w-4 shrink-0" />
-              Kitchen is in busy mode (+{restaurant.busy_extra_prep_minutes} min estimated prep time).
-            </div>
-          )}
-
-          {!orderingEnabled && (
-            <div className="mt-3 flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-medium text-rose-900">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              {restaurant.pause_reason || 'Ordering is temporarily paused. You can still browse the menu.'}
-            </div>
-          )}
         </div>
       </header>
 
-      {categories.length > 0 && (
-        <div className="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur">
-          <div className="mx-auto flex max-w-4xl gap-2 overflow-x-auto px-4 py-2.5 sm:px-6">
-            {categories.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => {
-                  setActiveCategory(cat.id);
-                  catRefs.current[cat.id]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                }}
-                className={`min-h-[36px] whitespace-nowrap rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-                  activeCategory === cat.id
-                    ? 'bg-[#C2410C] text-white'
-                    : 'bg-zinc-100 text-zinc-700 hover:bg-zinc-200'
-                }`}
-              >
-                {cat.name}
-              </button>
-            ))}
+      {/* Operational Alerts & Active Coupons */}
+      <div className="mx-auto max-w-5xl space-y-2 px-4 pt-3 sm:px-6">
+        {serviceFeedback && (
+          <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2.5 text-xs font-medium text-emerald-800">
+            {serviceFeedback} — Staff will be with you shortly.
           </div>
+        )}
+        {restaurant.operational_status === 'busy' && (
+          <div className="flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-xs font-medium text-amber-900">
+            <Clock className="h-4 w-4 shrink-0" />
+            Kitchen is in busy mode (+{restaurant.busy_extra_prep_minutes} min estimated prep time).
+          </div>
+        )}
+        {!orderingEnabled && (
+          <div className="flex items-center gap-2 rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs font-medium text-rose-900">
+            <AlertCircle className="h-4 w-4 shrink-0" />
+            {restaurant.pause_reason || 'Ordering is temporarily paused. You can still browse the menu.'}
+          </div>
+        )}
+      </div>
+
+      {/* Sticky Search, Dietary Filter & Category Rail */}
+      <div className="sticky top-0 z-30 mt-3 border-y border-stone-200 bg-[#FAF8F5]/95 backdrop-blur">
+        <div className="mx-auto max-w-5xl space-y-2.5 px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="relative min-w-[200px] flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-zinc-400" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="Search dishes, flavors, or ingredients..."
+                className="h-9 w-full rounded-xl border border-stone-200 bg-white pl-9 pr-3 text-xs text-zinc-900 placeholder:text-zinc-400 focus:border-stone-400 focus:outline-none"
+              />
+            </div>
+            <div className="flex items-center gap-1.5">
+              {(
+                [
+                  { id: 'all', label: 'All Dishes' },
+                  { id: 'veg', label: 'Veg / Light' },
+                  { id: 'spicy', label: 'Spicy' },
+                ] as const
+              ).map((f) => (
+                <button
+                  key={f.id}
+                  type="button"
+                  onClick={() => setDietFilter(f.id)}
+                  className={`inline-flex h-9 items-center gap-1 rounded-xl border px-3 text-xs font-semibold transition ${
+                    dietFilter === f.id
+                      ? 'border-stone-900 bg-stone-900 text-white'
+                      : 'border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
+                  }`}
+                >
+                  {f.id === 'veg' && <Leaf className="h-3 w-3" />}
+                  {f.id === 'spicy' && <Flame className="h-3 w-3" />}
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {categories.length > 0 && (
+            <div className="flex gap-2 overflow-x-auto pb-0.5">
+              {categories.map((cat) => {
+                const count = filteredItems.filter((i) => i.category_id === cat.id).length;
+                if (count === 0 && (normalizedQuery || dietFilter !== 'all')) return null;
+                const active = activeCategory === cat.id;
+                return (
+                  <button
+                    key={cat.id}
+                    onClick={() => {
+                      setActiveCategory(cat.id);
+                      catRefs.current[cat.id]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    style={active ? { backgroundColor: accentHex } : undefined}
+                    className={`min-h-[34px] whitespace-nowrap rounded-full px-3.5 py-1 text-xs font-semibold transition ${
+                      active
+                        ? 'text-white'
+                        : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-100'
+                    }`}
+                  >
+                    {cat.name} <span className="opacity-75">({count})</span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
-      )}
+      </div>
 
-      <main className="mx-auto max-w-4xl space-y-8 px-4 pt-6 sm:px-6">
-        {categories.map((cat) => {
-          const catItems = items.filter((i) => i.category_id === cat.id);
-          if (catItems.length === 0) return null;
-          return (
-            <section
-              key={cat.id}
-              ref={(el) => {
-                catRefs.current[cat.id] = el as HTMLDivElement | null;
+      {/* Editorial Tasting Menu Sections */}
+      <main className="mx-auto max-w-5xl space-y-10 px-4 pt-6 sm:px-6">
+        {filteredItems.length === 0 ? (
+          <div className="rounded-2xl border border-stone-200 bg-white p-10 text-center">
+            <p className="text-sm font-semibold text-stone-800">No dishes match your search or filter.</p>
+            <button
+              type="button"
+              onClick={() => {
+                setSearchQuery('');
+                setDietFilter('all');
               }}
-              className="scroll-mt-16"
+              className="mt-3 rounded-xl border border-stone-200 px-4 py-2 text-xs font-semibold text-stone-700 hover:bg-stone-50"
             >
-              <h2 className="mb-3 text-base font-bold text-zinc-900">{cat.name}</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {catItems.map((item) => {
-                  const isSoldOut =
-                    item.availability_status === 'sold_out' ||
-                    item.availability_status === 'temporarily_unavailable';
-                  const matchingInCart = cart.filter((ci) => ci.item.id === item.id);
-                  const qtyInCart = matchingInCart.reduce((s, ci) => s + ci.quantity, 0);
+              Clear Filters
+            </button>
+          </div>
+        ) : (
+          categories.map((cat) => {
+            const catItems = filteredItems.filter((i) => i.category_id === cat.id);
+            if (catItems.length === 0) return null;
+            return (
+              <section
+                key={cat.id}
+                ref={(el) => {
+                  catRefs.current[cat.id] = el as HTMLDivElement | null;
+                }}
+                className="scroll-mt-32"
+              >
+                <div className="mb-4 flex items-baseline justify-between gap-3 border-b border-stone-200/80 pb-2">
+                  <div>
+                    <h2 className="text-lg font-bold tracking-tight text-stone-900">{cat.name}</h2>
+                    {cat.description && (
+                      <p className="mt-0.5 text-xs text-stone-500">{cat.description}</p>
+                    )}
+                  </div>
+                  <span className="font-mono text-xs font-semibold text-stone-400">
+                    {catItems.length} {catItems.length === 1 ? 'item' : 'items'}
+                  </span>
+                </div>
 
-                  return (
-                    <div
-                      key={item.id}
-                      onClick={() => setSelectedItem(item)}
-                      className={`flex gap-3 rounded-2xl border border-zinc-200 bg-white p-3.5 transition ${
-                        isSoldOut ? 'opacity-60' : 'cursor-pointer hover:border-orange-300'
-                      }`}
-                    >
-                      {item.image_url && (
-                        <div className="h-24 w-24 shrink-0 overflow-hidden rounded-xl bg-zinc-100">
-                          <img src={item.image_url} alt={item.name} className="h-full w-full object-cover" />
-                        </div>
-                      )}
-                      <div className="flex min-w-0 flex-1 flex-col justify-between">
-                        <div>
-                          <div className="flex items-start justify-between gap-2">
-                            <h3 className="text-sm font-semibold text-zinc-900">{item.name}</h3>
-                            <span className="shrink-0 font-mono text-sm font-bold text-zinc-900">
-                              {fmt(item.price_poisha)}
-                            </span>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {catItems.map((item) => {
+                    const isSoldOut =
+                      item.availability_status === 'sold_out' ||
+                      item.availability_status === 'temporarily_unavailable';
+                    const matchingInCart = cart.filter((ci) => ci.item.id === item.id);
+                    const qtyInCart = matchingInCart.reduce((s, ci) => s + ci.quantity, 0);
+                    const isCustomizable = item.variants.length > 0 || item.addons.length > 0;
+
+                    return (
+                      <div
+                        key={item.id}
+                        onClick={() => setSelectedItem(item)}
+                        className={`group flex justify-between gap-4 rounded-2xl border border-stone-200/90 bg-white p-4 transition ${
+                          isSoldOut
+                            ? 'opacity-60'
+                            : 'cursor-pointer hover:border-stone-300 hover:shadow-sm'
+                        }`}
+                      >
+                        <div className="flex min-w-0 flex-1 flex-col justify-between">
+                          <div>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <h3 className="text-sm font-bold leading-snug text-stone-900">{item.name}</h3>
+                              {item.spicy_level > 0 && (
+                                <span className="inline-flex items-center gap-0.5 rounded-md bg-rose-50 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
+                                  <Flame className="h-2.5 w-2.5" />
+                                  {item.spicy_level >= 2 ? 'Hot' : 'Spicy'}
+                                </span>
+                              )}
+                              {(item.dietary_labels ?? []).slice(0, 1).map((lbl) => (
+                                <span
+                                  key={lbl}
+                                  className="inline-flex items-center gap-0.5 rounded-md bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-emerald-700"
+                                >
+                                  <Leaf className="h-2.5 w-2.5" />
+                                  {lbl}
+                                </span>
+                              ))}
+                            </div>
+
+                            {item.description && (
+                              <p className="mt-1.5 line-clamp-2 text-xs leading-relaxed text-stone-500">
+                                {item.description}
+                              </p>
+                            )}
                           </div>
-                          {item.description && (
-                            <p className="mt-1 line-clamp-2 text-xs text-zinc-500">{item.description}</p>
+
+                          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2.5">
+                              <span className="font-mono text-sm font-bold text-stone-900">
+                                {fmt(item.price_poisha)}
+                              </span>
+                              <span className="inline-flex items-center gap-1 text-[11px] text-stone-400">
+                                <Clock className="h-3 w-3" />
+                                {item.preparation_minutes}m
+                              </span>
+                              {isCustomizable && (
+                                <span className="text-[11px] font-medium text-stone-400">
+                                  · Custom
+                                </span>
+                              )}
+                              {item.availability_status === 'sold_out' && <StatusBadge tone="danger">Sold Out</StatusBadge>}
+                              {item.availability_status === 'temporarily_unavailable' && (
+                                <StatusBadge tone="warning">Unavailable / Paused</StatusBadge>
+                              )}
+                              {item.availability_status === 'low_stock' && (
+                                <StatusBadge tone="warning">Low Stock</StatusBadge>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="flex shrink-0 flex-col items-end justify-between gap-2">
+                          {item.image_url ? (
+                            <div className="h-24 w-24 overflow-hidden rounded-xl border border-stone-100 bg-stone-100 sm:h-28 sm:w-28">
+                              <img
+                                src={item.image_url}
+                                alt={item.name}
+                                className="h-full w-full object-cover transition duration-300 group-hover:scale-105"
+                              />
+                            </div>
+                          ) : (
+                            <div className="flex h-24 w-24 items-center justify-center rounded-xl border border-stone-100 bg-stone-50 text-stone-300 sm:h-28 sm:w-28">
+                              <UtensilsCrossed className="h-6 w-6" />
+                            </div>
                           )}
-                        </div>
-
-                        <div className="mt-3 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-1.5 text-[11px] text-zinc-500">
-                            <Clock className="h-3 w-3" />
-                            <span>{item.preparation_minutes}m</span>
-                            {isSoldOut && <StatusBadge tone="danger">Sold Out</StatusBadge>}
-                          </div>
 
                           {!isSoldOut && orderingEnabled && (
                             <div onClick={(e) => e.stopPropagation()}>
                               {qtyInCart > 0 && matchingInCart.length === 1 ? (
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-1.5 rounded-xl border border-stone-200 bg-stone-50 p-1">
                                   <button
                                     onClick={() => updateQty(matchingInCart[0].key, -1)}
-                                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-zinc-200 bg-zinc-50 text-zinc-800 hover:bg-zinc-100"
+                                    className="flex h-7 w-7 items-center justify-center rounded-lg bg-white text-stone-800 shadow-xs hover:bg-stone-100"
                                   >
-                                    <Minus className="h-3.5 w-3.5" />
+                                    <Minus className="h-3 w-3" />
                                   </button>
                                   <span className="w-5 text-center font-mono text-xs font-bold">{qtyInCart}</span>
                                   <button
                                     onClick={() => updateQty(matchingInCart[0].key, 1)}
-                                    className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#C2410C] text-white hover:bg-[#9A3412]"
+                                    style={{ backgroundColor: accentHex }}
+                                    className="flex h-7 w-7 items-center justify-center rounded-lg text-white hover:opacity-90"
                                   >
-                                    <Plus className="h-3.5 w-3.5" />
+                                    <Plus className="h-3 w-3" />
                                   </button>
                                 </div>
                               ) : (
                                 <button
                                   onClick={() => {
-                                    if (item.variants.length === 0 && item.addons.length === 0) {
+                                    if (!isCustomizable) {
                                       addToCart(item);
                                     } else {
                                       setSelectedItem(item);
                                     }
                                   }}
-                                  className="inline-flex min-h-[36px] items-center gap-1 rounded-xl border border-orange-200 bg-orange-50 px-3 py-1.5 text-xs font-semibold text-[#C2410C] hover:bg-orange-100"
+                                  style={{ color: accentHex }}
+                                  className="inline-flex min-h-[34px] items-center gap-1 rounded-xl border border-stone-200 bg-white px-3 py-1 text-xs font-bold shadow-xs transition hover:border-stone-300 hover:bg-stone-50"
                                 >
                                   <Plus className="h-3.5 w-3.5" />
                                   {qtyInCart > 0 ? `Added (${qtyInCart})` : 'Add'}
@@ -841,13 +1037,13 @@ export default function RestaurantMenuPage() {
                           )}
                         </div>
                       </div>
-                    </div>
-                  );
-                })}
-              </div>
-            </section>
-          );
-        })}
+                    );
+                  })}
+                </div>
+              </section>
+            );
+          })
+        )}
       </main>
 
       {totalQty > 0 && (

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Download, Loader2, Tag, Package, Users, MessageSquare, CreditCard, Palette, UserPlus, GitBranch } from 'lucide-react';
+import { Download, Loader2, Tag, Package, Users, MessageSquare, CreditCard, Palette, UserPlus, GitBranch, Upload, X } from 'lucide-react';
 import { StatusBadge, orderStatusTone } from '@/components/ui/Badge';
 
 function fmt(poisha: number | string) {
@@ -341,10 +341,14 @@ export function StaffFeedbackPlanPanel() {
   const [brandName, setBrandName] = useState('');
   const [brandPhone, setBrandPhone] = useState('');
   const [brandAddress, setBrandAddress] = useState('');
+  const [bannerUrl, setBannerUrl] = useState('');
+  const [logoUrl, setLogoUrl] = useState('');
+  const [uploadingAsset, setUploadingAsset] = useState<'banner' | 'logo' | null>(null);
   const [accentColor, setAccentColor] = useState('#C2410C');
   const [themePreset, setThemePreset] = useState<'minimal_editorial' | 'vibrant_fastfood' | 'cafe_modern'>('minimal_editorial');
   const [taxRatePct, setTaxRatePct] = useState('0');
   const [brandMsg, setBrandMsg] = useState('');
+  const [brandErr, setBrandErr] = useState('');
 
   // Branches
   const [branches, setBranches] = useState<Array<{ id: string; code: string; name: string; city: string | null; is_main: boolean; is_active: boolean }>>([]);
@@ -380,6 +384,8 @@ export function StaffFeedbackPlanPanel() {
         setBrandName(st.restaurant.name || '');
         setBrandPhone(st.restaurant.phone || '');
         setBrandAddress(st.restaurant.address || '');
+        setBannerUrl(st.restaurant.banner_url || '');
+        setLogoUrl(st.restaurant.logo_url || '');
       }
       if (st.settings) {
         setAccentColor(st.settings.accent_color || '#C2410C');
@@ -453,10 +459,33 @@ export function StaffFeedbackPlanPanel() {
     }
   }
 
+  async function uploadBrandAsset(kind: 'banner' | 'logo', file: File | undefined) {
+    if (!file) return;
+    setUploadingAsset(kind);
+    setBrandMsg('');
+    setBrandErr('');
+    try {
+      const fd = new FormData();
+      fd.append('file', file);
+      const res = await fetch('/api/restaurant/upload', { method: 'POST', body: fd });
+      const d = await res.json();
+      if (!res.ok) {
+        setBrandErr(d.error || 'Upload failed');
+        return;
+      }
+      if (kind === 'banner') setBannerUrl(d.url);
+      else setLogoUrl(d.url);
+      setBrandMsg(`${kind === 'banner' ? 'Shop banner' : 'Shop logo'} uploaded. Click Save Branding & Settings to publish.`);
+    } finally {
+      setUploadingAsset(null);
+    }
+  }
+
   async function saveBrandingAndSettings(e: React.FormEvent) {
     e.preventDefault();
     setBrandMsg('');
-    await fetch('/api/restaurant/settings', {
+    setBrandErr('');
+    const profRes = await fetch('/api/restaurant/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -464,8 +493,15 @@ export function StaffFeedbackPlanPanel() {
         name: brandName,
         phone: brandPhone,
         address: brandAddress,
+        bannerUrl: bannerUrl.trim() || null,
+        logoUrl: logoUrl.trim() || null,
       }),
     });
+    if (!profRes.ok) {
+      const d = await profRes.json().catch(() => ({}));
+      setBrandErr(d.error || 'Could not save profile/banner');
+      return;
+    }
     await fetch('/api/restaurant/settings', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
@@ -645,6 +681,7 @@ export function StaffFeedbackPlanPanel() {
             <Palette className="h-4 w-4 text-[#C2410C]" />
             <h3 className="text-sm font-bold text-zinc-900">Restaurant Profile, Branding & Tax</h3>
           </div>
+          {brandErr && <span className="text-xs font-medium text-rose-700">{brandErr}</span>}
           {brandMsg && <span className="text-xs font-medium text-emerald-700">{brandMsg}</span>}
         </div>
         <div className="mt-4 grid gap-3 sm:grid-cols-3">
@@ -713,6 +750,86 @@ export function StaffFeedbackPlanPanel() {
             />
           </div>
         </div>
+
+        {/* Shop Banner & Logo Upload */}
+        <div className="mt-4 grid gap-4 border-t border-zinc-100 pt-4 sm:grid-cols-2">
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-zinc-600">Customer Menu Banner (Wide 16:5)</label>
+              {bannerUrl && (
+                <button
+                  type="button"
+                  onClick={() => setBannerUrl('')}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 hover:underline"
+                >
+                  <X className="h-3 w-3" /> Remove
+                </button>
+              )}
+            </div>
+            {bannerUrl && (
+              <div className="mt-2 overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100">
+                <img src={bannerUrl} alt="Shop banner preview" className="h-24 w-full object-cover" />
+              </div>
+            )}
+            <div className="mt-2 flex items-center gap-2">
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100">
+                <Upload className="h-3.5 w-3.5" />
+                {uploadingAsset === 'banner' ? 'Uploading...' : 'Upload Banner'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  disabled={uploadingAsset !== null}
+                  onChange={(e) => void uploadBrandAsset('banner', e.target.files?.[0])}
+                />
+              </label>
+              <input
+                placeholder="Or paste https://... or /api/uploads/..."
+                value={bannerUrl}
+                onChange={(e) => setBannerUrl(e.target.value)}
+                className="h-9 flex-1 rounded-xl border border-zinc-300 px-3 text-xs"
+              />
+            </div>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between">
+              <label className="text-xs font-medium text-zinc-600">Shop Logo (Square)</label>
+              {logoUrl && (
+                <button
+                  type="button"
+                  onClick={() => setLogoUrl('')}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-rose-700 hover:underline"
+                >
+                  <X className="h-3 w-3" /> Remove
+                </button>
+              )}
+            </div>
+            <div className="mt-2 flex items-center gap-3">
+              {logoUrl && (
+                <img src={logoUrl} alt="Shop logo preview" className="h-12 w-12 shrink-0 rounded-xl border border-zinc-200 object-cover" />
+              )}
+              <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-zinc-300 bg-zinc-50 px-3 py-2 text-xs font-semibold text-zinc-700 hover:bg-zinc-100">
+                <Upload className="h-3.5 w-3.5" />
+                {uploadingAsset === 'logo' ? 'Uploading...' : 'Upload Logo'}
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  className="hidden"
+                  disabled={uploadingAsset !== null}
+                  onChange={(e) => void uploadBrandAsset('logo', e.target.files?.[0])}
+                />
+              </label>
+              <input
+                placeholder="Logo URL"
+                value={logoUrl}
+                onChange={(e) => setLogoUrl(e.target.value)}
+                className="h-9 flex-1 rounded-xl border border-zinc-300 px-3 text-xs"
+              />
+            </div>
+          </div>
+        </div>
+
         <div className="mt-4 flex justify-end">
           <button
             type="submit"

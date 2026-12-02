@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState, useCallback } from 'react';
-import { Plus, ShoppingBag, Image as ImageIcon, Loader2, Check, Tag, Upload } from 'lucide-react';
+import { Plus, ShoppingBag, Image as ImageIcon, Loader2, Check, Tag, Upload, Trash2, Eye, EyeOff, X, Flame } from 'lucide-react';
 import { StatusBadge, orderStatusTone } from '@/components/ui/Badge';
 
 function fmt(poisha: number | string) {
@@ -234,12 +234,19 @@ export function MenuManagerPanel() {
   // New Item
   const [itemCatId, setItemCatId] = useState('');
   const [itemName, setItemName] = useState('');
+  const [itemDesc, setItemDesc] = useState('');
   const [itemPriceBdt, setItemPriceBdt] = useState('250');
   const [prepMins, setPrepMins] = useState('15');
+  const [spicyLevel, setSpicyLevel] = useState(0);
+  const [dietaryLabels, setDietaryLabels] = useState<string[]>([]);
+  const [customDietary, setCustomDietary] = useState('');
+  const [variants, setVariants] = useState<Array<{ name: string; deltaBdt: string }>>([]);
+  const [addons, setAddons] = useState<Array<{ name: string; priceBdt: string }>>([]);
   const [suggestions, setSuggestions] = useState<ImageSuggestion[]>([]);
   const [selectedAsset, setSelectedAsset] = useState<ImageSuggestion | null>(null);
   const [uploadedImageUrl, setUploadedImageUrl] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     const res = await fetch('/api/restaurant/menu');
@@ -309,6 +316,24 @@ export function MenuManagerPanel() {
     e.preventDefault();
     setErr('');
     const chosenUrl = uploadedImageUrl ?? selectedAsset?.image_url ?? null;
+    const extraTags = customDietary
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean);
+    const mergedDietary = Array.from(new Set([...dietaryLabels, ...extraTags]));
+    const cleanVariants = variants
+      .filter((v) => v.name.trim())
+      .map((v) => ({
+        name: v.name.trim(),
+        priceDeltaPoisha: Math.round((Number(v.deltaBdt) || 0) * 100),
+      }));
+    const cleanAddons = addons
+      .filter((a) => a.name.trim())
+      .map((a) => ({
+        name: a.name.trim(),
+        pricePoisha: Math.max(0, Math.round((Number(a.priceBdt) || 0) * 100)),
+      }));
+
     const res = await fetch('/api/restaurant/menu', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -316,8 +341,13 @@ export function MenuManagerPanel() {
         entity: 'item',
         categoryId: itemCatId,
         name: itemName,
+        description: itemDesc.trim() || undefined,
         pricePoisha: Math.round(Number(itemPriceBdt) * 100),
         preparationMinutes: Number(prepMins) || 15,
+        spicyLevel,
+        dietaryLabels: mergedDietary,
+        variants: cleanVariants.length > 0 ? cleanVariants : undefined,
+        addons: cleanAddons.length > 0 ? cleanAddons : undefined,
         imageUrl: chosenUrl,
         imageAssetId: uploadedImageUrl ? null : selectedAsset?.id ?? null,
         approveImage: Boolean(chosenUrl),
@@ -327,19 +357,61 @@ export function MenuManagerPanel() {
     if (!res.ok) setErr(d.error || 'Failed to add item');
     else {
       setItemName('');
+      setItemDesc('');
+      setSpicyLevel(0);
+      setDietaryLabels([]);
+      setCustomDietary('');
+      setVariants([]);
+      setAddons([]);
       setSelectedAsset(null);
       setUploadedImageUrl(null);
       load();
     }
   }
 
-  async function toggleAvailability(item: MenuItem) {
-    const next = item.availability_status === 'sold_out' ? 'in_stock' : 'sold_out';
-    await fetch('/api/restaurant/menu', {
+  async function updateAvailability(itemId: string, availabilityStatus: string) {
+    setErr('');
+    const res = await fetch('/api/restaurant/menu', {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ id: item.id, availabilityStatus: next }),
+      body: JSON.stringify({ id: itemId, availabilityStatus }),
     });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setErr(d.error || 'Could not update availability');
+      return;
+    }
+    load();
+  }
+
+  async function togglePublished(item: MenuItem) {
+    setErr('');
+    const res = await fetch('/api/restaurant/menu', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: item.id, isPublished: !item.is_published }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setErr(d.error || 'Could not update visibility');
+      return;
+    }
+    load();
+  }
+
+  async function deleteMenuItem(itemId: string) {
+    setErr('');
+    const res = await fetch('/api/restaurant/menu', {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ id: itemId, deleteItem: true }),
+    });
+    if (!res.ok) {
+      const d = await res.json().catch(() => ({}));
+      setErr(d.error || 'Could not remove item');
+      return;
+    }
+    setConfirmDeleteId(null);
     load();
   }
 
@@ -409,7 +481,180 @@ export function MenuManagerPanel() {
               className="h-10 rounded-xl border border-zinc-300 px-3 text-xs"
             />
           </div>
-          <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+
+          <textarea
+            rows={2}
+            placeholder="Description (e.g. 6 pcs double-fried chicken wings glazed with smoky chili honey...)"
+            value={itemDesc}
+            onChange={(e) => setItemDesc(e.target.value)}
+            className="mt-2 w-full rounded-xl border border-zinc-300 px-3 py-2 text-xs"
+          />
+
+          <div className="mt-2 grid gap-2 sm:grid-cols-2">
+            <div className="flex items-center gap-2 rounded-xl border border-zinc-200 px-3 py-2">
+              <Flame className="h-3.5 w-3.5 shrink-0 text-[#C2410C]" />
+              <span className="text-[11px] font-medium text-zinc-600">Spice</span>
+              <select
+                value={spicyLevel}
+                onChange={(e) => setSpicyLevel(Number(e.target.value))}
+                className="ml-auto bg-transparent text-xs font-medium text-zinc-800 outline-none"
+              >
+                <option value={0}>None (0/3)</option>
+                <option value={1}>Mild (1/3)</option>
+                <option value={2}>Medium (2/3)</option>
+                <option value={3}>Hot (3/3)</option>
+              </select>
+            </div>
+            <input
+              type="text"
+              placeholder="Extra tags (comma-separated, e.g. spicy, chef-special)"
+              value={customDietary}
+              onChange={(e) => setCustomDietary(e.target.value)}
+              className="h-9 rounded-xl border border-zinc-300 px-3 text-xs"
+            />
+          </div>
+
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-medium text-zinc-500">Labels:</span>
+            {['halal', 'veg', 'vegan', 'gluten-free'].map((tag) => {
+              const active = dietaryLabels.includes(tag);
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() =>
+                    setDietaryLabels((prev) =>
+                      prev.includes(tag) ? prev.filter((t) => t !== tag) : [...prev, tag]
+                    )
+                  }
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium transition-colors ${
+                    active
+                      ? 'border-[#C2410C] bg-[#C2410C]/10 text-[#C2410C]'
+                      : 'border-zinc-200 text-zinc-600 hover:bg-zinc-50'
+                  }`}
+                >
+                  {tag}
+                </button>
+              );
+            })}
+          </div>
+
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div className="rounded-xl border border-zinc-200 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                  Portion / Size
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setVariants((prev) => [...prev, { name: '', deltaBdt: '0' }])}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C2410C] hover:underline"
+                >
+                  <Plus className="h-3 w-3" /> Add Size
+                </button>
+              </div>
+              {variants.length === 0 ? (
+                <p className="mt-1 text-[11px] text-zinc-400">Optional (e.g. 6 pcs +৳0, 12 pcs +৳300)</p>
+              ) : (
+                <div className="mt-2 space-y-1.5">
+                  {variants.map((v, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Size (e.g. 6 pcs)"
+                        value={v.name}
+                        onChange={(e) =>
+                          setVariants((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row))
+                          )
+                        }
+                        className="h-8 min-w-0 flex-1 rounded-lg border border-zinc-300 px-2 text-xs"
+                      />
+                      <input
+                        type="number"
+                        placeholder="+৳"
+                        title="Extra price in BDT (0 for base size)"
+                        value={v.deltaBdt}
+                        onChange={(e) =>
+                          setVariants((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, deltaBdt: e.target.value } : row))
+                          )
+                        }
+                        className="h-8 w-20 rounded-lg border border-zinc-300 px-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setVariants((prev) => prev.filter((_, i) => i !== idx))}
+                        className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                        title="Remove size"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="rounded-xl border border-zinc-200 p-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wide text-zinc-500">
+                  Add-ons
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAddons((prev) => [...prev, { name: '', priceBdt: '40' }])}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#C2410C] hover:underline"
+                >
+                  <Plus className="h-3 w-3" /> Add Add-on
+                </button>
+              </div>
+              {addons.length === 0 ? (
+                <p className="mt-1 text-[11px] text-zinc-400">Optional (e.g. Extra Garlic Mayo ৳40)</p>
+              ) : (
+                <div className="mt-2 space-y-1.5">
+                  {addons.map((a, idx) => (
+                    <div key={idx} className="flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Add-on name"
+                        value={a.name}
+                        onChange={(e) =>
+                          setAddons((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, name: e.target.value } : row))
+                          )
+                        }
+                        className="h-8 min-w-0 flex-1 rounded-lg border border-zinc-300 px-2 text-xs"
+                      />
+                      <input
+                        type="number"
+                        min="0"
+                        placeholder="৳"
+                        title="Add-on price in BDT"
+                        value={a.priceBdt}
+                        onChange={(e) =>
+                          setAddons((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, priceBdt: e.target.value } : row))
+                          )
+                        }
+                        className="h-8 w-20 rounded-lg border border-zinc-300 px-2 text-xs"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setAddons((prev) => prev.filter((_, i) => i !== idx))}
+                        className="rounded p-1 text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
+                        title="Remove add-on"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -479,21 +724,23 @@ export function MenuManagerPanel() {
       {/* Menu List */}
       <div className="overflow-hidden rounded-2xl border border-zinc-200 bg-white">
         <div className="overflow-x-auto">
-        <table className="w-full min-w-[600px] text-left text-sm">
+        <table className="w-full min-w-[760px] text-left text-sm">
           <thead className="border-b border-zinc-200 bg-zinc-50 text-xs font-semibold uppercase text-zinc-500">
             <tr>
               <th className="px-4 py-3">Item</th>
               <th className="px-4 py-3">Category</th>
               <th className="px-4 py-3">Price</th>
-              <th className="px-4 py-3">Status</th>
-              <th className="px-4 py-3 text-right">Quick Toggle</th>
+              <th className="px-4 py-3">Availability</th>
+              <th className="px-4 py-3">Menu Visibility</th>
+              <th className="px-4 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-zinc-100">
             {items.map((it) => {
               const cat = categories.find((c) => c.id === it.category_id);
+              const isConfirming = confirmDeleteId === it.id;
               return (
-                <tr key={it.id}>
+                <tr key={it.id} className={!it.is_published ? 'bg-zinc-50/70 opacity-75' : ''}>
                   <td className="px-4 py-3">
                     <div className="flex items-center gap-3">
                       {it.image_url && (
@@ -513,17 +760,69 @@ export function MenuManagerPanel() {
                   </td>
                   <td className="px-4 py-3 font-mono font-semibold text-zinc-900">{fmt(it.price_poisha)}</td>
                   <td className="px-4 py-3">
-                    <StatusBadge tone={orderStatusTone(it.availability_status)}>
-                      {it.availability_status.replace('_', ' ')}
-                    </StatusBadge>
+                    <div className="flex items-center gap-2">
+                      <StatusBadge tone={orderStatusTone(it.availability_status)}>
+                        {it.availability_status === 'in_stock'
+                          ? 'Available'
+                          : it.availability_status === 'temporarily_unavailable'
+                            ? 'Paused'
+                            : it.availability_status.replace('_', ' ')}
+                      </StatusBadge>
+                      <select
+                        value={it.availability_status}
+                        onChange={(e) => void updateAvailability(it.id, e.target.value)}
+                        aria-label={`Availability for ${it.name}`}
+                        className="h-8 rounded-lg border border-zinc-200 bg-white px-2 text-xs font-medium text-zinc-700"
+                      >
+                        <option value="in_stock">Available</option>
+                        <option value="low_stock">Low Stock</option>
+                        <option value="temporarily_unavailable">Paused (Unavailable)</option>
+                        <option value="sold_out">Sold Out</option>
+                      </select>
+                    </div>
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => void togglePublished(it)}
+                      className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-lg border px-2.5 text-xs font-semibold transition ${
+                        it.is_published
+                          ? 'border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                          : 'border-zinc-200 bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                      }`}
+                    >
+                      {it.is_published ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
+                      {it.is_published ? 'Active' : 'Hidden'}
+                    </button>
                   </td>
                   <td className="px-4 py-3 text-right">
-                    <button
-                      onClick={() => toggleAvailability(it)}
-                      className="min-h-[32px] rounded-lg border border-zinc-200 px-3 text-xs font-semibold text-zinc-700 hover:bg-zinc-50"
-                    >
-                      {it.availability_status === 'sold_out' ? 'Mark In Stock' : 'Mark Sold Out'}
-                    </button>
+                    {isConfirming ? (
+                      <div className="inline-flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => void deleteMenuItem(it.id)}
+                          className="min-h-[32px] rounded-lg bg-rose-700 px-2.5 text-xs font-semibold text-white hover:bg-rose-800"
+                        >
+                          Confirm Remove
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(null)}
+                          className="min-h-[32px] rounded-lg border border-zinc-200 px-2.5 text-xs font-semibold text-zinc-600 hover:bg-zinc-50"
+                        >
+                          Cancel
+                        </button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteId(it.id)}
+                        className="inline-flex min-h-[32px] items-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-semibold text-rose-700 hover:bg-rose-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Remove
+                      </button>
+                    )}
                   </td>
                 </tr>
               );

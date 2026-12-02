@@ -6,6 +6,7 @@ import { handleApiError, DomainError } from '@/lib/api-helpers';
 import { writeAuditLog } from '@/lib/audit';
 import { realtimeBus } from '@/lib/realtime/bus';
 import { fetchTenantEntitlements } from '@/lib/entitlements';
+import { sanitizeImageUrl } from '@/lib/security';
 import crypto from 'crypto';
 
 export async function GET() {
@@ -35,6 +36,8 @@ const PatchSettingsSchema = z.object({
   address: z.string().max(240).optional(),
   city: z.string().max(80).optional(),
   timezone: z.string().max(60).optional(),
+  bannerUrl: z.string().max(500).nullable().optional(),
+  logoUrl: z.string().max(500).nullable().optional(),
   themePreset: z.enum(['minimal_editorial', 'vibrant_fastfood', 'cafe_modern']).optional(),
   accentColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
   backgroundColor: z.string().regex(/^#[0-9A-Fa-f]{6}$/).optional(),
@@ -101,6 +104,11 @@ export async function PATCH(req: NextRequest) {
           data: { operationalStatus: body.operationalStatus },
         });
       } else if (body.mode === 'profile') {
+        const hasBanner = body.bannerUrl !== undefined;
+        const hasLogo = body.logoUrl !== undefined;
+        const safeBanner = hasBanner ? sanitizeImageUrl(body.bannerUrl) : null;
+        const safeLogo = hasLogo ? sanitizeImageUrl(body.logoUrl) : null;
+
         await db.query(
           `UPDATE restaurants SET
              name = COALESCE($1, name),
@@ -108,9 +116,22 @@ export async function PATCH(req: NextRequest) {
              address = COALESCE($3, address),
              city = COALESCE($4, city),
              timezone = COALESCE($5, timezone),
+             banner_url = CASE WHEN $6::boolean THEN $7 ELSE banner_url END,
+             logo_url = CASE WHEN $8::boolean THEN $9 ELSE logo_url END,
              updated_at = NOW()
-           WHERE id = $6`,
-          [body.name ?? null, body.phone ?? null, body.address ?? null, body.city ?? null, body.timezone ?? null, ctx.restaurantId]
+           WHERE id = $10`,
+          [
+            body.name ?? null,
+            body.phone ?? null,
+            body.address ?? null,
+            body.city ?? null,
+            body.timezone ?? null,
+            hasBanner,
+            safeBanner,
+            hasLogo,
+            safeLogo,
+            ctx.restaurantId,
+          ]
         );
       } else if (body.mode === 'theme') {
         const { rows: [cur] } = await db.query<{
