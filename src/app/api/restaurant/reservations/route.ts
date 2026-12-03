@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { requireTenantAuth } from '@/lib/auth/session';
 import { withTenantContext } from '@/lib/db';
 import { handleApiError, DomainError } from '@/lib/api-helpers';
+import { triggerSeatBookingConfirmedEmail } from '@/lib/email/rules';
 
 export async function GET() {
   try {
@@ -78,11 +79,21 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const { rows: [res] } = await db.query(
+      const { rows: [res] } = await db.query<{ id: string }>(
         `INSERT INTO reservations (restaurant_id, table_id, customer_name, customer_phone, party_size, reserved_for, duration_minutes, status, notes)
          VALUES ($1, $2, $3, $4, $5, $6::timestamptz, $7, 'confirmed', $8) RETURNING *`,
         [ctx.restaurantId, body.tableId ?? null, body.customerName.trim(), body.customerPhone.trim(), body.partySize, body.reservedFor, body.durationMinutes, body.notes ?? null]
       );
+
+      try {
+        await triggerSeatBookingConfirmedEmail(db, {
+          restaurantId: ctx.restaurantId,
+          reservationId: res.id,
+        });
+      } catch (emailErr) {
+        console.error('[Email Trigger Error]', emailErr instanceof Error ? emailErr.message : 'seat_booking.confirmed');
+      }
+
       return res;
     });
 
@@ -109,6 +120,16 @@ export async function PATCH(req: NextRequest) {
           `UPDATE reservations SET status = $1 WHERE restaurant_id = $2 AND id = $3`,
           [body.status, ctx.restaurantId, body.id]
         );
+        if (body.status === 'confirmed') {
+          try {
+            await triggerSeatBookingConfirmedEmail(db, {
+              restaurantId: ctx.restaurantId,
+              reservationId: body.id,
+            });
+          } catch (emailErr) {
+            console.error('[Email Trigger Error]', emailErr instanceof Error ? emailErr.message : 'seat_booking.confirmed');
+          }
+        }
       } else {
         await db.query(
           `UPDATE waitlist_entries SET status = $1 WHERE restaurant_id = $2 AND id = $3`,

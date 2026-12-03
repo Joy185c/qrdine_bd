@@ -137,8 +137,8 @@ export async function PATCH(req: NextRequest) {
     const body = PatchInvoiceSchema.parse(await req.json());
 
     await withPlatformContext(async (db) => {
-      const { rows } = await db.query<{ id: string; restaurant_id: string; status: string }>(
-        `SELECT id, restaurant_id, status FROM invoices WHERE id = $1 FOR UPDATE`,
+      const { rows } = await db.query<{ id: string; restaurant_id: string; status: string; notes: string | null }>(
+        `SELECT id, restaurant_id, status, notes FROM invoices WHERE id = $1 FOR UPDATE`,
         [body.invoiceId]
       );
       if (rows.length === 0) throw new DomainError('Invoice not found', 404, 'INVOICE_NOT_FOUND');
@@ -154,6 +154,29 @@ export async function PATCH(req: NextRequest) {
           `UPDATE invoices SET status = 'paid', paid_at = NOW(), gateway_reference = COALESCE($1, gateway_reference) WHERE id = $2`,
           [body.gatewayReference?.trim() || 'MANUAL_ADMIN', inv.id]
         );
+        // Activate Email Plan entitlement if this invoice is for an email upgrade
+        const match = inv.notes?.match(/^Email Plan:\s*([a-z0-9_]+)\s*\((monthly|yearly)\)/i);
+        if (match) {
+          const [, planCode, cycle] = match;
+          const { rows: [plan] } = await db.query<{ id: string; service_tier: string }>(
+            `SELECT id, service_tier FROM email_subscription_plans WHERE code = $1 LIMIT 1`,
+            [planCode.toLowerCase()]
+          );
+          if (plan) {
+            const days = cycle.toLowerCase() === 'yearly' ? 365 : 30;
+            await db.query(
+              `INSERT INTO tenant_email_subscriptions (restaurant_id, plan_id, billing_cycle, status, current_period_end, invoice_id)
+               VALUES ($1, $2, $3, 'active', NOW() + make_interval(days => $4::int), $5)`,
+              [inv.restaurant_id, plan.id, cycle.toLowerCase(), days, inv.id]
+            );
+            await db.query(
+              `INSERT INTO tenant_email_settings (restaurant_id, service_mode, plan_id, updated_at)
+               VALUES ($1, $2, $3, NOW())
+               ON CONFLICT (restaurant_id) DO UPDATE SET service_mode = $2, plan_id = $3, updated_at = NOW()`,
+              [inv.restaurant_id, plan.service_tier, plan.id]
+            );
+          }
+        }
       } else if (body.action === 'void') {
         await db.query(
           `UPDATE invoices SET status = 'void', notes = COALESCE($1, notes) WHERE id = $2`,

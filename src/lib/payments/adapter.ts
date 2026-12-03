@@ -5,6 +5,7 @@ import { DomainError } from '@/lib/api-helpers';
 import { writeAuditLog } from '@/lib/audit';
 import { getBusinessDate } from '@/lib/utils';
 import { realtimeBus } from '@/lib/realtime/bus';
+import { triggerPaymentSucceededEmail } from '@/lib/email/rules';
 
 export interface GatewaySessionRequest {
   restaurantId: string;
@@ -224,6 +225,19 @@ export async function verifyAndConfirmOnlinePayment(params: {
       data: { tokenNumber: ord.token_number, paymentStatus: 'paid', orderStatus: ord.status },
     });
 
+    try {
+      await triggerPaymentSucceededEmail(db, {
+        restaurantId: params.restaurantId,
+        orderId: ord.id,
+        paymentId: pay.id,
+        paymentMethod: 'online',
+        amountPoisha: params.amountPoisha,
+        currency: params.currency || 'BDT',
+      });
+    } catch (emailErr) {
+      console.error('[Email Trigger Error]', emailErr instanceof Error ? emailErr.message : 'payment.succeeded');
+    }
+
     return { deduplicated: false, status: 'paid', orderId: ord.id };
   });
 }
@@ -306,6 +320,19 @@ export async function verifyCashPaymentByStaff(params: {
       timestamp: new Date().toISOString(),
       data: { tokenNumber: ord.token_number, paymentStatus: 'paid', orderStatus: ord.status },
     });
+
+    try {
+      await triggerPaymentSucceededEmail(db, {
+        restaurantId: params.restaurantId,
+        orderId: ord.id,
+        paymentId: pay.id,
+        paymentMethod: 'cash',
+        amountPoisha: expectedAmount,
+        currency: 'BDT',
+      });
+    } catch (emailErr) {
+      console.error('[Email Trigger Error]', emailErr instanceof Error ? emailErr.message : 'payment.succeeded');
+    }
 
     return { paymentId: pay.id, orderId: ord.id, changeGivenPoisha: changeGiven, orderStatus: ord.status };
   });

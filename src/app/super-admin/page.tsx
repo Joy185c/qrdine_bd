@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import {
   ShieldCheck, Building2, CheckCircle2, Ban, Plus, Loader2, LogOut,
-  FileText, CreditCard, RefreshCw, AlertCircle, Store, Activity, Search, Eye, LifeBuoy, Settings, BarChart3,
+  FileText, CreditCard, RefreshCw, AlertCircle, Store, Activity, Search, Eye, LifeBuoy, Settings, BarChart3, Mail,
 } from 'lucide-react';
 import { StatusBadge, orderStatusTone } from '@/components/ui/Badge';
 import { TenantDetailModal } from '@/components/super-admin/TenantDetailModal';
@@ -15,6 +15,7 @@ import { SupportCustomersPanel } from '@/components/super-admin/SupportCustomers
 import { PlatformConfigPanel } from '@/components/super-admin/PlatformConfigTab';
 import { SecurityCenterPanel } from '@/components/super-admin/SecurityCenterTab';
 import { PlatformAnalyticsPanel } from '@/components/super-admin/PlatformAnalyticsTab';
+import { EmailCenterTab } from '@/components/super-admin/EmailCenterTab';
 
 interface TenantRow {
   id: string;
@@ -114,7 +115,7 @@ function fmt(poisha: number) {
 
 export default function SuperAdminPage() {
   const router = useRouter();
-  const [tab, setTab] = useState<'tenants' | 'plans' | 'subscriptions' | 'finance' | 'analytics' | 'support' | 'config' | 'security' | 'audit' | 'monitoring'>('tenants');
+  const [tab, setTab] = useState<'tenants' | 'plans' | 'subscriptions' | 'finance' | 'analytics' | 'support' | 'email' | 'config' | 'security' | 'audit' | 'monitoring'>('tenants');
   const [metrics, setMetrics] = useState<PlatformMetrics | null>(null);
   const [tenants, setTenants] = useState<TenantRow[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLogRow[]>([]);
@@ -410,6 +411,7 @@ export default function SuperAdminPage() {
             { id: 'finance', label: 'Finance & Payments', icon: Store },
             { id: 'analytics', label: 'Platform Analytics', icon: BarChart3 },
             { id: 'support', label: 'Customers & Support', icon: LifeBuoy },
+            { id: 'email', label: 'Email Center', icon: Mail },
             { id: 'config', label: 'Platform Config', icon: Settings },
             { id: 'security', label: 'Security & Audit Center', icon: ShieldCheck },
             { id: 'audit', label: 'Platform Audit Log', icon: FileText },
@@ -419,7 +421,7 @@ export default function SuperAdminPage() {
             return (
               <button
                 key={t.id}
-                onClick={() => setTab(t.id as 'tenants' | 'plans' | 'subscriptions' | 'finance' | 'analytics' | 'support' | 'config' | 'security' | 'audit' | 'monitoring')}
+                onClick={() => setTab(t.id as 'tenants' | 'plans' | 'subscriptions' | 'finance' | 'analytics' | 'support' | 'email' | 'config' | 'security' | 'audit' | 'monitoring')}
                 className={`inline-flex min-h-[40px] items-center gap-2 rounded-xl px-4 text-xs font-semibold transition ${
                   tab === t.id ? 'bg-zinc-900 text-white' : 'bg-white text-zinc-600 hover:bg-zinc-100'
                 }`}
@@ -602,6 +604,7 @@ export default function SuperAdminPage() {
           </div>
         )}
 
+        {tab === 'email' && <EmailCenterTab />}
         {tab === 'config' && <PlatformConfigPanel />}
         {tab === 'security' && <SecurityCenterPanel />}
         {tab === 'analytics' && <PlatformAnalyticsPanel onSelectTenant={(id) => setSelectedTenantId(id)} />}
