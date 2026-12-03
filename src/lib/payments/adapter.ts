@@ -6,6 +6,7 @@ import { writeAuditLog } from '@/lib/audit';
 import { getBusinessDate } from '@/lib/utils';
 import { realtimeBus } from '@/lib/realtime/bus';
 import { triggerPaymentSucceededEmail } from '@/lib/email/rules';
+import { earnLoyaltyPointsForOrder } from '@/lib/loyalty/engine';
 
 export interface GatewaySessionRequest {
   restaurantId: string;
@@ -238,6 +239,12 @@ export async function verifyAndConfirmOnlinePayment(params: {
       console.error('[Email Trigger Error]', emailErr instanceof Error ? emailErr.message : 'payment.succeeded');
     }
 
+    try {
+      await earnLoyaltyPointsForOrder(db, { restaurantId: params.restaurantId, orderId: ord.id });
+    } catch (loyErr) {
+      console.error('[Loyalty Earn Error]', loyErr instanceof Error ? loyErr.message : 'earn');
+    }
+
     return { deduplicated: false, status: 'paid', orderId: ord.id };
   });
 }
@@ -332,6 +339,12 @@ export async function verifyCashPaymentByStaff(params: {
       });
     } catch (emailErr) {
       console.error('[Email Trigger Error]', emailErr instanceof Error ? emailErr.message : 'payment.succeeded');
+    }
+
+    try {
+      await earnLoyaltyPointsForOrder(db, { restaurantId: params.restaurantId, orderId: ord.id });
+    } catch (loyErr) {
+      console.error('[Loyalty Earn Error]', loyErr instanceof Error ? loyErr.message : 'earn');
     }
 
     return { paymentId: pay.id, orderId: ord.id, changeGivenPoisha: changeGiven, orderStatus: ord.status };

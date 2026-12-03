@@ -145,6 +145,7 @@ export function AnalyticsPanel() {
 export function MarketingInventoryPanel() {
   const [coupons, setCoupons] = useState<Array<{ id: string; code: string; title: string; discount_type: string; discount_value: number; is_active: boolean }>>([]);
   const [invItems, setInvItems] = useState<Array<{ id: string; name: string; unit: string; current_stock: number; min_threshold: number }>>([]);
+  const [customers, setCustomers] = useState<Array<{ id: string; display_name: string | null; phone: string | null; email: string | null; marketing_opt_in: boolean; total_orders: number; total_spent_poisha: number; is_verified_customer: boolean }>>([]);
   const [loading, setLoading] = useState(true);
   const [code, setCode] = useState('');
   const [title, setTitle] = useState('');
@@ -154,7 +155,11 @@ export function MarketingInventoryPanel() {
   const [invQty, setInvQty] = useState('20');
 
   const load = useCallback(async () => {
-    const [mRes, iRes] = await Promise.all([fetch('/api/restaurant/marketing'), fetch('/api/restaurant/inventory')]);
+    const [mRes, iRes, cRes] = await Promise.all([
+      fetch('/api/restaurant/marketing'),
+      fetch('/api/restaurant/inventory'),
+      fetch('/api/restaurant/customers'),
+    ]);
     if (mRes.ok) {
       const md = await mRes.json();
       setCoupons(md.coupons || []);
@@ -162,6 +167,10 @@ export function MarketingInventoryPanel() {
     if (iRes.ok) {
       const id = await iRes.json();
       setInvItems(id.items || []);
+    }
+    if (cRes.ok) {
+      const cd = await cRes.json();
+      setCustomers(cd.customers || []);
     }
     setLoading(false);
   }, []);
@@ -297,6 +306,59 @@ export function MarketingInventoryPanel() {
               </div>
             );
           })}
+        </div>
+      </div>
+
+      {/* Shop Customers (Tenant-Isolated) */}
+      <div className="rounded-2xl border border-zinc-200 bg-white p-5 lg:col-span-2">
+        <div className="flex items-center justify-between">
+          <h3 className="text-sm font-bold text-zinc-900">Registered Shop Customers ({customers.length})</h3>
+          <span className="text-[11px] text-zinc-500">
+            Verified &amp; opted-in customers are eligible for Email Center campaigns
+          </span>
+        </div>
+        <div className="mt-3 overflow-x-auto">
+          <table className="w-full text-left text-xs">
+            <thead className="border-b border-zinc-200 text-[11px] uppercase text-zinc-500">
+              <tr>
+                <th className="py-2 pr-3">Customer</th>
+                <th className="py-2 pr-3">Status</th>
+                <th className="py-2 pr-3">Orders</th>
+                <th className="py-2 pr-3">Spent</th>
+                <th className="py-2">Marketing Consent</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-zinc-100">
+              {customers.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-5 text-center text-zinc-400">
+                    No linked customer profiles yet.
+                  </td>
+                </tr>
+              ) : (
+                customers.map((c) => (
+                  <tr key={c.id}>
+                    <td className="py-2 pr-3">
+                      <div className="font-semibold text-zinc-900">{c.display_name || 'Guest'}</div>
+                      <div className="text-[11px] text-zinc-500">{c.email || c.phone || '—'}</div>
+                    </td>
+                    <td className="py-2 pr-3">
+                      <StatusBadge tone={c.is_verified_customer ? 'success' : 'warning'}>
+                        {c.is_verified_customer ? 'Verified' : 'Unverified'}
+                      </StatusBadge>
+                    </td>
+                    <td className="py-2 pr-3 font-mono">{c.total_orders}</td>
+                    <td className="py-2 pr-3 font-mono">{fmt(c.total_spent_poisha)}</td>
+                    <td className="py-2">
+                      <StatusBadge tone={c.marketing_opt_in ? 'info' : 'neutral'}>
+                        {c.marketing_opt_in ? 'Opted In' : 'Opted Out'}
+                      </StatusBadge>
+                    </td>
+                  </tr>
+                ))
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
     </div>

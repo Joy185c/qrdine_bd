@@ -6,19 +6,20 @@ import { useRouter } from 'next/navigation';
 import {
   Store, ChefHat, QrCode, ShoppingBag, UtensilsCrossed, CreditCard,
   BarChart3, Tag, Users, RefreshCw, LogOut, Loader2, ExternalLink,
-  CheckCircle2, Clock, PauseCircle, PlayCircle, Mail,
+  CheckCircle2, Clock, PauseCircle, PlayCircle, Mail, Award,
 } from 'lucide-react';
 import { StatusBadge, orderStatusTone } from '@/components/ui/Badge';
 import { PosOrderPanel, MenuManagerPanel } from '@/components/admin/PosMenuTab';
 import { TablesQrPanel, PaymentsClosingPanel } from '@/components/admin/TablesPaymentsTab';
 import { AnalyticsPanel, MarketingInventoryPanel, StaffFeedbackPlanPanel } from '@/components/admin/OpsAnalyticsTab';
 import { EmailServicesTab } from '@/components/admin/EmailServicesTab';
+import { CrmLoyaltyTab } from '@/components/admin/CrmLoyaltyTab';
 
 function fmt(poisha: number | string) {
   return '৳' + (Number(poisha) / 100).toLocaleString('en-BD', { minimumFractionDigits: 0 });
 }
 
-type AdminTab = 'overview' | 'pos' | 'menu' | 'tables' | 'payments' | 'analytics' | 'marketing' | 'email' | 'team';
+type AdminTab = 'overview' | 'pos' | 'menu' | 'tables' | 'payments' | 'analytics' | 'marketing' | 'crm' | 'email' | 'team';
 
 interface OverviewData {
   restaurant: {
@@ -60,6 +61,7 @@ const TABS: Array<{ id: AdminTab; label: string; icon: React.ComponentType<{ cla
   { id: 'payments', label: 'Cash & Closing', icon: CreditCard },
   { id: 'analytics', label: 'Analytics', icon: BarChart3 },
   { id: 'marketing', label: 'Coupons & Stock', icon: Tag },
+  { id: 'crm', label: 'CRM & Loyalty', icon: Award },
   { id: 'email', label: 'Email & Campaigns', icon: Mail },
   { id: 'team', label: 'Team & Plan', icon: Users },
 ];
@@ -432,6 +434,7 @@ export default function RestaurantAdminPage() {
         {tab === 'payments' && <PaymentsClosingPanel />}
         {tab === 'analytics' && <AnalyticsPanel />}
         {tab === 'marketing' && <MarketingInventoryPanel />}
+        {tab === 'crm' && <CrmLoyaltyTab />}
         {tab === 'email' && <EmailServicesTab />}
         {tab === 'team' && <StaffFeedbackPlanPanel />}
       </main>

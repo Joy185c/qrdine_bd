@@ -7,6 +7,7 @@ import { writeAuditLog } from '@/lib/audit';
 import { realtimeBus } from '@/lib/realtime/bus';
 import { assertPlanActive, assertMonthlyOrderLimit } from '@/lib/entitlements';
 import { sendOrderStatusEmail } from '@/lib/email/mailer';
+import { ensureTenantCustomerProfile } from '@/lib/customers/identity';
 import crypto from 'crypto';
 
 export const PlaceOrderSchema = z.object({
@@ -511,6 +512,29 @@ export async function placeOrderInTenant(
         input.idempotencyKey,
       ]
     );
+
+    if (input.customerUserId) {
+      const { customerId } = await ensureTenantCustomerProfile(db, {
+        restaurantId: input.restaurantId,
+        userId: input.customerUserId,
+        displayName: input.customerName ?? null,
+        phone: input.customerPhone ?? null,
+      });
+      await db.query(
+        `INSERT INTO customer_order_links (restaurant_id, customer_id, order_id)
+         VALUES ($1, $2, $3) ON CONFLICT (order_id) DO NOTHING`,
+        [input.restaurantId, customerId, order.id]
+      );
+      await db.query(
+        `UPDATE customers
+         SET total_orders = total_orders + 1,
+             total_spent_poisha = total_spent_poisha + $1,
+             last_order_at = NOW(),
+             updated_at = NOW()
+         WHERE restaurant_id = $2 AND id = $3`,
+        [totalPoisha, input.restaurantId, customerId]
+      );
+    }
 
     // 9. Insert immutable order items, modifiers, station items, and stock movements
     for (const pl of preparedLines) {

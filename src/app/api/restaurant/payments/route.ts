@@ -6,6 +6,7 @@ import { handleApiError, DomainError } from '@/lib/api-helpers';
 import { verifyCashPaymentByStaff } from '@/lib/payments/adapter';
 import { writeAuditLog } from '@/lib/audit';
 import { getBusinessDate } from '@/lib/utils';
+import { reverseLoyaltyPointsForRefund } from '@/lib/loyalty/engine';
 
 export async function GET() {
   try {
@@ -239,6 +240,18 @@ export async function POST(req: NextRequest) {
           `UPDATE refunds SET status = 'succeeded', approved_by_user_id = $1, processed_at = NOW() WHERE restaurant_id = $2 AND id = $3`,
           [ctx.userId, ctx.restaurantId, rf.id]
         );
+
+        try {
+          await reverseLoyaltyPointsForRefund(db, {
+            restaurantId: ctx.restaurantId,
+            orderId: rf.order_id,
+            refundId: rf.id,
+            refundAmountPoisha: rfAmount,
+            orderTotalPoisha: Number(pay.amount_poisha),
+          });
+        } catch (loyErr) {
+          console.error('[Loyalty Reverse Error]', loyErr instanceof Error ? loyErr.message : 'reverse');
+        }
 
         const { rows: [rest] } = await db.query<{ timezone: string }>(`SELECT timezone FROM restaurants WHERE id = $1`, [ctx.restaurantId]);
         const bDate = getBusinessDate(rest.timezone, 4);

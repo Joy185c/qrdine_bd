@@ -197,9 +197,9 @@ describe('QRDine Email Center — Security, RLS, Rules, Quota, Queue & Webhooks'
         [verifiedCustomerId]
       );
       const { rows: [rsv] } = await db.query<{ id: string }>(
-        `INSERT INTO reservations (restaurant_id, customer_name, customer_phone, party_size, reserved_for, status)
-         VALUES ($1, 'Verified Guest', $2, 4, NOW() + INTERVAL '2 hours', 'confirmed') RETURNING id`,
-        [dhakaId, cust.phone]
+        `INSERT INTO reservations (restaurant_id, customer_user_id, customer_id, customer_name, customer_phone, party_size, reserved_for, status)
+         VALUES ($1, $2, $3, 'Verified Guest', $4, 4, NOW() + INTERVAL '2 hours', 'confirmed') RETURNING id`,
+        [dhakaId, verifiedUserId, verifiedCustomerId, cust.phone]
       );
       const res = await triggerSeatBookingConfirmedEmail(db, {
         restaurantId: dhakaId,

@@ -120,15 +120,17 @@ async function resolveEligibleCustomerForOrder(
     display_name: string | null;
   }>(
     `SELECT c.id AS customer_id,
-            u.email AS user_email,
-            u.email_verified_at,
-            u.is_active,
-            COALESCE(up.full_name, c.display_name, o.customer_name, 'Valued Guest') AS display_name
+            COALESCE(u.email, u2.email) AS user_email,
+            COALESCE(u.email_verified_at, u2.email_verified_at) AS email_verified_at,
+            COALESCE(u.is_active, u2.is_active, FALSE) AS is_active,
+            COALESCE(up.full_name, up2.full_name, c.display_name, o.customer_name, 'Valued Guest') AS display_name
      FROM orders o
      LEFT JOIN customer_order_links col ON col.order_id = o.id
      LEFT JOIN customers c ON c.id = col.customer_id
      LEFT JOIN users u ON u.id = c.user_id
      LEFT JOIN user_profiles up ON up.user_id = u.id
+     LEFT JOIN users u2 ON u2.id = o.customer_user_id
+     LEFT JOIN user_profiles up2 ON up2.user_id = u2.id
      WHERE o.restaurant_id = $1 AND o.id = $2
      LIMIT 1`,
     [restaurantId, orderId]
@@ -226,6 +228,8 @@ export async function triggerSeatBookingConfirmedEmail(
 ): Promise<{ triggered: boolean; reason?: string }> {
   const { rows: [rsv] } = await db.query<{
     id: string;
+    customer_user_id: string | null;
+    customer_id: string | null;
     customer_name: string;
     customer_phone: string;
     party_size: number;
@@ -234,8 +238,8 @@ export async function triggerSeatBookingConfirmedEmail(
     table_number: string | null;
     table_name: string | null;
   }>(
-    `SELECT r.id, r.customer_name, r.customer_phone, r.party_size, r.reserved_for, r.status,
-            t.table_number, t.display_name AS table_name
+    `SELECT r.id, r.customer_user_id, r.customer_id, r.customer_name, r.customer_phone,
+            r.party_size, r.reserved_for, r.status, t.table_number, t.display_name AS table_name
      FROM reservations r
      LEFT JOIN restaurant_tables t ON t.id = r.table_id
      WHERE r.restaurant_id = $1 AND r.id = $2 LIMIT 1`,
@@ -246,23 +250,39 @@ export async function triggerSeatBookingConfirmedEmail(
     return { triggered: false, reason: 'Reservation is not in confirmed state' };
   }
 
-  // Match registered, verified customer by phone for this restaurant
+  // Resolve only via independently verified customer_user_id or linked customer_id;
+  // never match by phone number alone to prevent spoofing/identity leakage.
+  if (!rsv.customer_user_id && !rsv.customer_id) {
+    return { triggered: false, reason: 'Guest or unlinked reservation excluded (no phone-only matching)' };
+  }
+
   const { rows: [cust] } = await db.query<{
-    customer_id: string;
+    customer_id: string | null;
     email: string;
     display_name: string | null;
   }>(
-    `SELECT c.id AS customer_id, u.email, COALESCE(up.full_name, c.display_name) AS display_name
-     FROM customers c
-     JOIN users u ON u.id = c.user_id
-     LEFT JOIN user_profiles up ON up.user_id = u.id
-     WHERE c.restaurant_id = $1
-       AND c.phone = $2
-       AND u.is_active = TRUE
-       AND u.email IS NOT NULL
-       AND u.email_verified_at IS NOT NULL
-     LIMIT 1`,
-    [params.restaurantId, rsv.customer_phone]
+    rsv.customer_user_id
+      ? `SELECT $2::uuid AS customer_id, u.email, COALESCE(up.full_name, $3) AS display_name
+         FROM users u
+         LEFT JOIN user_profiles up ON up.user_id = u.id
+         WHERE u.id = $1
+           AND u.is_active = TRUE
+           AND u.email IS NOT NULL
+           AND u.email_verified_at IS NOT NULL
+         LIMIT 1`
+      : `SELECT c.id AS customer_id, u.email, COALESCE(up.full_name, c.display_name) AS display_name
+         FROM customers c
+         JOIN users u ON u.id = c.user_id
+         LEFT JOIN user_profiles up ON up.user_id = u.id
+         WHERE c.restaurant_id = $1
+           AND c.id = $2
+           AND u.is_active = TRUE
+           AND u.email IS NOT NULL
+           AND u.email_verified_at IS NOT NULL
+         LIMIT 1`,
+    rsv.customer_user_id
+      ? [rsv.customer_user_id, rsv.customer_id, rsv.customer_name]
+      : [params.restaurantId, rsv.customer_id]
   );
 
   if (!cust) {
